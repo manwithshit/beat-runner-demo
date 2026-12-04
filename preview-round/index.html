@@ -1,0 +1,368 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#070312">
+  <meta name="format-detection" content="telephone=no">
+  <title>节拍跑者 · 晴空赛道</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="base.css">
+  <link rel="stylesheet" href="interface.css">
+  <link rel="stylesheet" href="course.css">
+</head>
+<body>
+  <main id="app">
+    <canvas id="gameCanvas" aria-label="节拍跑者游戏画面"></canvas>
+    <canvas id="gameCanvas3d" aria-label="节拍跑者 3D 赛道"></canvas>
+
+    <div id="hud" class="hidden">
+      <div class="hud-top">
+        <div class="hud-score">
+          <span id="scoreValue">0</span>
+          <small>SCORE <b id="hudLevel">01/04</b></small>
+        </div>
+        <button id="quitBtn" class="icon-btn" type="button" aria-label="结束本局">×</button>
+      </div>
+        <div class="hud-combo" id="comboHud">
+          <div class="combo-line">
+            <span id="comboValue">0</span>
+            <small>COMBO</small>
+          </div>
+          <div class="combo-meta">
+            <b id="comboMult">×1.0</b>
+            <span id="comboTier">WARM UP</span>
+          </div>
+          <div class="combo-bar"><div id="comboFill"></div></div>
+        </div>
+      <div id="raceRail" aria-label="竞速名次"><i aria-label="我" title="我" class="race-me"><img src="assets/avatar-me.webp" alt="我" width="24" height="24"></i><i aria-label="速" title="速"><img src="assets/avatar-su.webp" alt="速" width="24" height="24"></i><i aria-label="满" title="满"><img src="assets/avatar-man.webp" alt="满" width="24" height="24"></i></div><div class="hud-progress"><div id="progressFill"></div></div>
+      <div id="passGauge" class="pass-gauge hidden" aria-hidden="true">
+        <div id="passCaption"></div>
+        <div class="pass-track"><div id="passFill"></div></div>
+      </div>
+      <div id="passBurst" class="pass-burst" hidden>通关达标！</div>
+      <div class="hud-bottom">
+        <div id="livesRow" class="hud-lives" aria-label="生命"></div>
+        <div class="hud-coins"><img class="coin-ico" src="assets/icons/ui-coin.svg" alt="" width="16" height="16"><b id="hudCoins">0</b><span class="coin-unit">币</span></div>
+      </div>
+    </div>
+
+    <div id="sprintHud" class="sprint-hud" aria-hidden="true">
+      <div class="sprint-card">
+        <div class="sprint-icon-wrap" id="sprintPortrait">
+          <img class="sprint-bolt-ico" src="assets/icons/ui-bolt.svg" alt="" width="24" height="24">
+        </div>
+        <div class="sprint-info">
+          <div class="sprint-head-row">
+            <b>TURBO</b>
+            <span id="sprintLabel">极速冲刺</span>
+          </div>
+          <div class="sprint-bar"><i id="sprintFill"></i></div>
+        </div>
+      </div>
+    </div>
+    <div id="sprintFx" class="sprint-fx" aria-hidden="true">
+      <i class="streak s1"></i><i class="streak s2"></i><i class="streak s3"></i>
+      <i class="streak s4"></i><i class="streak s5"></i><i class="streak s6"></i>
+    </div>
+    <div id="rushCutin" class="rush-cutin" aria-hidden="true">
+      <div class="rush-bar top"></div>
+      <div class="rush-bar bot"></div>
+      <svg class="rush-svg" viewBox="0 0 390 844" preserveAspectRatio="none">
+        <path d="M-20 148 L155 112 L138 124 L-20 166 Z" fill="#ffffff" opacity=".78"></path>
+        <path d="M-20 178 L110 150 L98 158 L-20 190 Z" fill="#ffd452" opacity=".76"></path>
+        <path d="M410 175 L252 212 L268 198 L410 156 Z" fill="#ffad3b" opacity=".72"></path>
+        <path d="M-20 676 L172 628 L154 644 L-20 698 Z" fill="#ffd452" opacity=".76"></path>
+        <path d="M410 648 L228 696 L248 678 L410 626 Z" fill="#ffffff" opacity=".80"></path>
+        <path d="M410 692 L286 722 L302 710 L410 676 Z" fill="#ffad3b" opacity=".72"></path>
+      </svg>
+      <div class="rush-badge"><b id="rushTag">TURBO</b><span id="rushSub">极速冲刺</span></div>
+    </div>
+
+    <div id="countdown" class="countdown hidden" aria-live="assertive">
+      <div class="countdown-glow"></div>
+      <div class="countdown-content">
+        <div class="countdown-kicker" id="countdownKicker">READY TO SKATE</div>
+        <div id="countdownNumber" class="countdown-number">3</div>
+        <div class="countdown-meta">
+          <span id="countdownSkin">默认皮肤</span>
+          <span class="countdown-dot"></span>
+          <span id="countdownBpm">120 BPM</span>
+        </div>
+      </div>
+    </div>
+
+    <div id="finishSignal" class="stage2-only hidden" aria-hidden="true"><span>冲线</span></div>
+
+    <div id="judgeLayer" class="judge-layer" aria-hidden="true">
+      <div id="judgeText" class="judge-text"></div>
+    </div>
+
+    <div id="timingCue" class="timing-cue" hidden aria-hidden="true">
+      <div class="tc-head"><b id="tcAction">↑ 跳低栏</b><span id="tcState">准备</span></div>
+      <div class="tc-track"><i id="tcGood" class="tc-good"></i><i id="tcSweet" class="tc-sweet"></i><i id="tcCenter" class="tc-center"></i><i id="tcFill" class="tc-fill"></i><i id="tcCursor" class="tc-cursor"></i></div>
+    </div>
+
+    <div id="milestone" class="milestone" aria-hidden="true"></div>
+
+    <section id="screen-lobby" class="screen active">
+      <nav class="lobby-tools" aria-label="游戏选项">
+        <button data-action="mute" id="lobbyMuteBtn" aria-label="音量"><svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4zm13-2q5 5 0 10"/></svg></button>
+          <button data-action="settings" id="lobbySettingsBtn" aria-label="设置"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 17h16M8 4v6m8 4v6"/></svg></button>
+      </nav>
+      <div class="lobby-brand"><h1>节拍跑者</h1></div>
+      <div class="lobby-stats"><span class="lobby-progress" id="lobbyProgressWrap"><b id="lobbyCleared">新手引导</b></span><span class="dot">·</span><span>总分 <b id="lobbyBest">0</b></span><span class="dot">·</span><span>金币 <b id="lobbyCoins">0</b></span></div>
+      <button class="hero-hit" data-action="shop" aria-label="点角色换装"></button>
+      <div class="menu"><button id="startBtn" data-action="start" class="primary">开始滑行</button>
+        <div class="lobby-links">
+          <button id="rankBtn" data-action="rank">排行榜</button>
+          <button id="shopBtn" data-action="shop">轮滑商店</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="screen-levels" class="screen hidden">
+      <div class="screen-head">
+        <button class="back" type="button" data-back="lobby">←</button>
+        <h2>正式三关</h2>
+        <span class="level-total">总积分 <b id="levelsTotal">0</b></span>
+      </div>
+      <p class="level-note" id="levelsNote">通关后解锁下一关。</p>
+      <div id="levelList" class="level-list"></div>
+    </section>
+
+    <section id="screen-game" class="screen hidden">
+      <div class="game-top-spacer"></div>
+      <aside class="tutorial-card" id="tutorialCard" hidden>
+        <svg class="finger" viewBox="0 0 48 48" aria-hidden="true"><path d="M19 31V12c0-4 6-4 6 0v12-5c0-4 5-4 5 0v4-3c0-3 5-3 5 0v4-2c0-3 5-3 5 0v9c0 8-4 12-11 12-5 0-8-2-11-7l-7-9c-2-4 2-6 5-3z"/></svg><strong id="tutorialTitle"></strong>
+        <span id="tutorialHint"></span>
+        <progress id="tutorialHold" value="0" max="1" hidden aria-label="长按进度"></progress>
+      </aside>
+      <div class="tutorial-regions" id="tutorialRegions" aria-label="玩家赛道三区">
+        <span data-zone="left">← 左</span>
+        <span data-zone="center">中 · 自动</span>
+        <span data-zone="right">右 →</span>
+      </div>
+    </section>
+
+    <section id="screen-result" class="screen hidden">
+      <div class="result-card">
+        <div class="result-top">
+          <div class="result-top-left">
+            <h2 id="resultTitle">完赛</h2>
+            <span id="resultNewBest" class="new-best hidden">新纪录</span>
+          </div>
+          <div class="result-top-actions" id="resultTopActions">
+            <button id="resultLobbyBtn" class="result-top-link" type="button">回大厅 ✕</button>
+          </div>
+        </div>
+        <div class="result-hero">
+          <div class="result-score-col">
+            <div class="score-big" id="resultScore">0</div>
+            <div id="courseScores" hidden></div>
+            <div id="resultGap" class="result-gap hidden"></div>
+          </div>
+          <div class="result-grade-row">
+            <span id="resultGrade" class="result-medal rank-1">第 1 名</span>
+          </div>
+        </div>
+        <div class="result-song" id="resultSong"></div>
+        <div id="resultMaxCombo" class="result-total hidden"></div>
+        <div class="result-total" id="resultTotal">单轮最高总分 0</div>
+        <div class="result-outfit">本局穿搭 <b id="resultOutfit">默认 · 夜场蓝</b></div>
+        <p id="raceSummary" hidden></p>
+        <details class="result-details" id="resultDetails">
+          <summary class="result-stat-summary">
+            <span class="result-stat-line">
+              <b><i id="resStatCombo">0</i></b> 连击<span class="stat-dot">·</span><b class="stat-coin">+<i id="resultCoins">0</i> 金币</b><i id="resStatRank" hidden>第 1 名</i><b hidden id="resultTotalCoins"></b>
+            </span>
+            <span class="result-detail-label">详情</span>
+          </summary>
+          <div class="result-breakdown">
+            <div><span>判定分</span><b id="resultJudge">0</b></div>
+            <div><span>障碍分</span><b id="resultObstacle">0</b></div>
+            <div><span>道具分</span><b id="resultItem">0</b></div>
+            <div><span>通关奖励</span><b id="resultClear">0</b></div>
+          </div>
+          <div class="result-grid">
+            <div><span id="resultPerfect">0</span><small>PERFECT</small></div>
+            <div><span id="resultGreat">0</span><small>GREAT</small></div>
+            <div><span id="resultGood">0</span><small>GOOD</small></div>
+            <div><span id="resultMiss">0</span><small>MISS</small></div>
+          </div>
+        </details>
+        <div id="resultTierBox" class="result-rank-card">
+          <div class="tier-head">
+            <span id="resultTierBadge" class="tier-badge">累计总分</span>
+            <span id="resultTierNext" class="tier-next"></span>
+          </div>
+          <p id="resultRankLine" class="tier-hook"></p>
+          <p id="resultChaseLine" class="tier-chase" hidden></p>
+        </div>
+        <div class="result-actions">
+          <button id="nextLevelBtn" class="primary" type="button">挑战第 2 关 →</button>
+          <div class="result-sub-row" id="resultSubRow">
+            <button id="replayBtn" type="button">再试一次</button>
+            <button id="shareBtn" type="button">分享战绩</button>
+            <button id="resultRankBtn" class="hidden" type="button">总分榜 ›</button>
+            <button id="resultHomeBtn" class="hidden" type="button">回到首页</button>
+            <button id="levelsBtn" class="hidden" type="button">选择关卡</button>
+          </div>
+        </div>
+        <p class="fine hidden" role="status" id="resultSubmitNote"></p>
+      </div>
+    </section>
+
+    <section id="screen-shop" class="screen hidden">
+      <div class="shop-head">
+        <button class="back" type="button" data-back="lobby" aria-label="返回首页">←</button>
+        <h2>轮滑商店</h2>
+        <div id="shopViewBar" class="shop-view-bar" role="group" aria-label="视角切换">
+          <button type="button" data-view="front" aria-pressed="true">正面</button>
+          <button type="button" data-view="back" aria-pressed="false">背面</button>
+          <button type="button" data-view="top" aria-pressed="false">看头顶</button>
+        </div>
+        <span id="shopCoins" class="coin-pill">0 金币</span>
+      </div>
+      <div id="shopStageArea" class="shop-stage-area" role="region" aria-label="角色360度全景展示台">
+        <div class="shop-stage-hint">
+          <span>↔ 360° 旋转 · ↕ 上下俯仰看头顶</span>
+          <b id="shopPreviewTag" hidden></b>
+        </div>
+      </div>
+      <div class="shop-deck">
+        <div id="shopCategories" class="shop-categories" role="tablist" aria-label="装备分类">
+          <button type="button" role="tab" data-slot="set" aria-selected="true"><img class="slot-ico" src="assets/icons/slot-set.svg" alt="" width="16" height="16"><span>套装</span></button>
+          <button type="button" role="tab" data-slot="head" aria-selected="false"><img class="slot-ico" src="assets/icons/slot-head.svg" alt="" width="16" height="16"><span>头套</span></button>
+          <button type="button" role="tab" data-slot="top" aria-selected="false"><img class="slot-ico" src="assets/icons/slot-top.svg" alt="" width="16" height="16"><span>上衣</span></button>
+          <button type="button" role="tab" data-slot="pants" aria-selected="false"><img class="slot-ico" src="assets/icons/slot-pants.svg" alt="" width="16" height="16"><span>裤子</span></button>
+          <button type="button" role="tab" data-slot="skates" aria-selected="false"><img class="slot-ico" src="assets/icons/slot-skates.svg" alt="" width="16" height="16"><span>轮滑鞋</span></button>
+        </div>
+        <div id="shopGrid" class="shop-grid" aria-live="polite"></div>
+        <div class="shop-footer">
+          <button id="shopResetBtn" type="button" class="shop-reset">全部卸下</button>
+          <button id="shopSaveBtn" type="button" class="shop-save">确认保存穿搭</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="screen-rank" class="screen hidden">
+      <div class="rank-head-wrap">
+        <div class="screen-head">
+          <button class="back" type="button" data-back="lobby" aria-label="返回首页">←</button>
+          <h2>总分榜</h2>
+          <span class="head-spacer" aria-hidden="true"></span>
+        </div>
+        <p id="rankSub" class="rank-sub">全网前 100 名 · 正式 3 关单轮最高总分</p>
+      </div>
+      <div id="rankList" class="rank-list"></div>
+      <div id="rankMy" class="rank-sticky" aria-live="polite"></div>
+    </section>
+
+    <section id="screen-settings" class="screen hidden">
+      <div class="screen-head">
+        <button class="back" type="button" data-back="lobby">←</button>
+        <h2>设置</h2>
+        <span class="head-spacer" aria-hidden="true"></span>
+      </div>
+      <div class="setting-row">
+        <span>音频</span>
+        <button id="muteBtn" class="toggle" type="button">开启</button>
+      </div>
+      <div class="setting-row">
+        <span>3D 画面</span>
+        <button id="render3dBtn" class="toggle" type="button">开启</button>
+      </div>
+      <div id="qualityRow" class="setting-row hidden">
+        <span>画质</span>
+        <button id="qualityBtn" class="toggle" type="button" data-mode="standard" aria-label="画质切换"><span>标准</span><span>省电</span></button>
+      </div>
+      <div class="setting-row">
+        <span>新手引导</span>
+        <button id="tutorialReplayBtn" class="toggle" type="button">重温引导</button>
+      </div>
+
+      <div class="meta-row">
+        <span id="envBadge" class="badge">浏览器试玩 · 平台能力为模拟</span>
+        <span id="audioBadge" class="badge">音频检测中…</span>
+        <span id="renderBadge" class="badge">3D 赛道 · Three.js</span>
+      </div>
+
+      <div class="setting-row offset-row">
+        <span>判定偏移</span>
+        <input id="offsetRange" type="range" min="-200" max="200" step="5" value="0">
+        <b id="offsetValue">0ms</b>
+      </div>
+      <p class="hint">如果总觉得划早了 / 划晚了，调这个。正值 = 判定更晚。</p>
+      <div class="setting-row">
+        <span>音频状态</span>
+        <span id="audioStatus" class="muted">检测中</span>
+      </div>
+      <button class="follow" data-follow>关注作者</button>
+      <button id="resetBtn" class="ghost" type="button">重置本地进度</button>
+      <p class="fine">本游戏会保存本地金币、最佳成绩和已购外观；小工具内使用平台 Storage。</p>
+    </section>
+
+    <div id="posterModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="posterTitle">
+      <div class="modal-card">
+        <header><h2 id="posterTitle">战绩海报</h2><button id="posterClose" class="ghost" type="button">关闭</button></header>
+        <img id="posterImage" alt="本关得分、本轮进度、连击和穿搭战绩海报">
+        <p id="posterStatus" role="status"></p>
+        <footer><button id="posterSend" class="primary" type="button">发送分享</button><button id="posterSave" class="ghost" type="button">保存海报</button></footer>
+      </div>
+    </div>
+    <div id="pauseModal" class="modal hidden" role="dialog" aria-modal="true" aria-label="暂停">
+      <div class="modal-card">
+        <h2>游戏暂停</h2>
+        <button id="resumeBtn" class="primary" type="button">继续滑行</button>
+        <div class="modal-bar">
+          <button id="pauseRestartBtn" type="button">重开本关</button>
+          <button id="pauseMuteBtn" type="button">静音</button>
+          <button id="pauseLobbyBtn" type="button">回大厅</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="deathReview" class="death-review hidden" aria-hidden="true">
+      <div id="deathReviewTag" class="death-review-tag"></div>
+    </div>
+
+    <div id="deathModal" class="modal hidden">
+      <div class="modal-card death-card">
+        <h2>差一点</h2>
+        <p id="deathDesc">关注作者，本局可原地复活 1 次。</p>
+        <button id="reviveFollowBtn" class="primary" type="button">关注作者，复活 1 次</button>
+        <button id="reviveCoinBtn" type="button">50 金币复活</button>
+        <div class="death-sub-row">
+          <button id="endRunBtn" type="button">查看结算</button>
+          <button id="deathHomeBtn" type="button">回到首页</button>
+        </div>
+        <p class="fine" id="deathFine">每局限 1 次 · 复活后 2.5 秒无敌 · 本局得分 ×0.8</p>
+      </div>
+    </div>
+
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  </main>
+
+  <script src="js/stage1-assets.js"></script>
+  <script src="js/levels.js"></script>
+  <script src="js/platform.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/chart.js"></script>
+  <script src="js/vendor/three.min.js"></script>
+  <script src="js/vendor/GLTFLoader.js"></script>
+  <script src="js/toon-v4.js"></script>
+  <script src="js/city.js"></script>
+  <script src="js/zipline.js"></script>
+  <script src="js/skater.js"></script>
+  <script src="js/jacket-fit.js"></script>
+  <script src="js/jacket.js"></script>
+  <script src="js/wardrobe-fit.js"></script>
+  <script src="js/wardrobe.js"></script>
+  <script src="js/render3d.js"></script>
+  <script src="js/poster.js"></script>
+  <script src="js/race.js"></script>
+  <script src="js/game.js"></script>
+  <script src="demo-bar.js"></script>
+</body>
+</html>
