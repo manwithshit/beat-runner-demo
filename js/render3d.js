@@ -19,13 +19,26 @@ var player = null;
 var playerModel = null;
 var playerJacket = null;
 var playerWardrobe = null;
-var wardrobeRequested = { top: "", pants: "", skates: "" };
+var wardrobeRequested = { head: "", top: "", pants: "", skates: "" };
 var jacketRequested = false;
 var shopStageGroup = null;
 var shopTurntable = null;
 var shopHaloRing = null;
 var shopYaw = 0;
 var shopYawVel = 0;
+var shopYawTarget = null;
+var shopPitch = 0.14;
+var shopPitchVel = 0;
+var shopPitchTarget = null;
+var shopDist = 5.05;
+var shopDistTarget = null;
+var shopFocusY = 0.72;
+var shopFocusYTarget = null;
+var shopCelebrateT = 0;
+var SHOP_PITCH_MIN = -0.21;
+var SHOP_PITCH_MAX = 1.31;
+var SHOP_DIST_MIN = 2.15;
+var SHOP_DIST_MAX = 5.85;
 var rainbowSparkTimer = 0;
 var playerPad = null;
 var playerShadow = null;
@@ -775,6 +788,7 @@ if (mat.color) mat.color.setHex(tint);
 }
 function setWardrobe(loadout) {
 wardrobeRequested = {
+head: (loadout && typeof loadout.head === "string") ? loadout.head : "",
 top: (loadout && typeof loadout.top === "string") ? loadout.top : "",
 pants: (loadout && typeof loadout.pants === "string") ? loadout.pants : "",
 skates: (loadout && typeof loadout.skates === "string") ? loadout.skates : ""
@@ -794,18 +808,102 @@ jacketRequested = !!enabled;
 var nextTop = jacketRequested ? "top_common"
 : (wardrobeRequested.top === "top_common" ? "" : wardrobeRequested.top);
 setWardrobe({
+head: wardrobeRequested.head,
 top: nextTop,
 pants: wardrobeRequested.pants,
 skates: wardrobeRequested.skates
 });
 }
+function clampShopPitch(p) {
+return Math.max(SHOP_PITCH_MIN, Math.min(SHOP_PITCH_MAX, Number.isFinite(p) ? p : 0.14));
+}
+function clampShopDist(d) {
+return Math.max(SHOP_DIST_MIN, Math.min(SHOP_DIST_MAX, Number.isFinite(d) ? d : 4.35));
+}
+function nearestEquivalentAngle(current, target) {
+var twoPi = Math.PI * 2;
+var diff = ((target - current + Math.PI) % twoPi + twoPi) % twoPi - Math.PI;
+return current + diff;
+}
 function setShopYaw(rad) {
 shopYaw = Number.isFinite(rad) ? rad : 0;
 shopYawVel = 0;
+shopYawTarget = null;
 }
 function addShopYaw(delta, vel) {
+shopYawTarget = null;
 if (Number.isFinite(delta)) shopYaw += delta;
 if (Number.isFinite(vel)) shopYawVel = Math.max(-8, Math.min(8, vel));
+}
+function addShopOrbit(dYaw, dPitch, velYaw, velPitch) {
+shopYawTarget = null;
+shopPitchTarget = null;
+if (Number.isFinite(dYaw)) shopYaw += dYaw;
+if (Number.isFinite(dPitch)) shopPitch = clampShopPitch(shopPitch + dPitch);
+if (Number.isFinite(velYaw)) shopYawVel = Math.max(-8, Math.min(8, velYaw));
+if (Number.isFinite(velPitch)) shopPitchVel = Math.max(-5, Math.min(5, velPitch));
+}
+function addShopZoom(deltaDist) {
+shopDistTarget = null;
+if (Number.isFinite(deltaDist)) shopDist = clampShopDist(shopDist + deltaDist);
+}
+function setShopView(preset, immediate) {
+var yT = 0;
+var pT = 0.14;
+var dT = 5.05;
+var fT = 0.72;
+if (preset === "back") {
+yT = Math.PI;
+pT = 0.15;
+dT = 5.05;
+fT = 0.72;
+} else if (preset === "top") {
+yT = 0.16;
+pT = 1.18;
+dT = 2.95;
+fT = 1.06;
+}
+shopYawVel = 0;
+shopPitchVel = 0;
+if (immediate) {
+shopYaw = yT;
+shopPitch = pT;
+shopDist = dT;
+shopFocusY = fT;
+shopYawTarget = shopPitchTarget = shopDistTarget = shopFocusYTarget = null;
+} else {
+shopYawTarget = nearestEquivalentAngle(shopYaw, yT);
+shopPitchTarget = pT;
+shopDistTarget = dT;
+shopFocusYTarget = fT;
+}
+}
+function setShopFocusSlot(slot) {
+shopPitchVel = 0;
+if (slot === "head") {
+shopPitchTarget = 0.28;
+shopDistTarget = 3.15;
+shopFocusYTarget = 1.02;
+} else if (slot === "top") {
+shopPitchTarget = 0.15;
+shopDistTarget = 4.20;
+shopFocusYTarget = 0.78;
+} else if (slot === "pants") {
+shopPitchTarget = 0.12;
+shopDistTarget = 4.10;
+shopFocusYTarget = 0.56;
+} else if (slot === "skates") {
+shopPitchTarget = 0.08;
+shopDistTarget = 2.75;
+shopFocusYTarget = 0.17;
+} else {
+shopPitchTarget = 0.14;
+shopDistTarget = 5.05;
+shopFocusYTarget = 0.68;
+}
+}
+function triggerShopCelebrate() {
+shopCelebrateT = 0.50;
 }
 function buildShopStage() {
 if (shopStageGroup || !scene) return;
@@ -2248,6 +2346,9 @@ lost = true;
 available = false;
 enabled = false;
 if (canvas) canvas.style.display = "none";
+if (global.dispatchEvent && global.CustomEvent) {
+global.dispatchEvent(new CustomEvent("beatrunner:render3dchange", { detail: { available: false } }));
+}
 if (global.console) console.warn("WebGL context lost; fallback to Canvas 2D");
 });
 loadRunner();
@@ -2339,9 +2440,37 @@ if (stage2 && G.screen === "game" && G.introAt != null) {
 if (gestures) turnAge = G.introElapsed;
 baseYaw = Math.PI * (1 - smoothstep((G.introElapsed - .82) / 1.08));
 } else if (G.screen === "shop") {
+var shopEase = 1 - Math.exp(-9.5 * dt);
+if (shopYawTarget !== null) {
+shopYaw += (shopYawTarget - shopYaw) * shopEase;
+if (Math.abs(shopYawTarget - shopYaw) < 0.004) { shopYaw = shopYawTarget; shopYawTarget = null; }
+} else {
 shopYaw += shopYawVel * dt;
 shopYawVel *= Math.exp(-7.5 * dt);
 if (Math.abs(shopYawVel) < 0.002) shopYawVel = 0;
+}
+if (shopPitchTarget !== null) {
+shopPitch += (shopPitchTarget - shopPitch) * shopEase;
+if (Math.abs(shopPitchTarget - shopPitch) < 0.003) { shopPitch = shopPitchTarget; shopPitchTarget = null; }
+} else {
+shopPitch = clampShopPitch(shopPitch + shopPitchVel * dt);
+shopPitchVel *= Math.exp(-8.5 * dt);
+if (Math.abs(shopPitchVel) < 0.002) shopPitchVel = 0;
+}
+if (shopDistTarget !== null) {
+shopDist += (shopDistTarget - shopDist) * shopEase;
+if (Math.abs(shopDistTarget - shopDist) < 0.005) { shopDist = shopDistTarget; shopDistTarget = null; }
+}
+if (shopFocusYTarget !== null) {
+shopFocusY += (shopFocusYTarget - shopFocusY) * shopEase;
+if (Math.abs(shopFocusYTarget - shopFocusY) < 0.004) { shopFocusY = shopFocusYTarget; shopFocusYTarget = null; }
+}
+if (shopCelebrateT > 0) {
+shopCelebrateT = Math.max(0, shopCelebrateT - dt);
+var celP = 1 - shopCelebrateT / 0.50;
+introHop = Math.sin(celP * Math.PI) * 0.13;
+introSpin = Math.sin(celP * Math.PI * 2) * 0.14 * (1 - celP);
+}
 baseYaw = Math.PI + shopYaw;
 } else if (G.screen === "lobby" || G.screen === "levels") {
 baseYaw = Math.PI;
@@ -2722,12 +2851,35 @@ var lz = -7.5;
 if (stage2) {
 px = .06; py = 2.85; pz = 8.10; lx = .04; ly = .48; lz = -6.6;
 if (G.screen === "shop") {
+var cosP = Math.cos(shopPitch);
+var sinP = Math.sin(shopPitch);
+var stageCenterNorm = 0.34;
+var usableRatio = 0.44;
+var stageEl = document.getElementById("shopStageArea");
+if (stageEl && canvas) {
+var sRect = stageEl.getBoundingClientRect();
+var cRect = canvas.getBoundingClientRect();
+if (cRect.height > 100 && sRect.height > 40) {
+var hintEl = stageEl.querySelector(".shop-stage-hint");
+var hRect = hintEl ? hintEl.getBoundingClientRect() : null;
+var usableBottom = (hRect && hRect.height > 0) ? (hRect.top - 4) : (sRect.bottom - 32);
+var usableTop = sRect.top + 4;
+var usableH = Math.max(40, usableBottom - usableTop);
+usableRatio = usableH / cRect.height;
+var usableCenterY = usableTop + usableH * 0.5 - cRect.top;
+stageCenterNorm = Math.max(0.18, Math.min(0.46, usableCenterY / cRect.height));
+}
+}
+var tightScale = usableRatio < 0.34 ? Math.min(1.48, 0.34 / Math.max(0.18, usableRatio)) : 1.0;
+var effDist = shopDist * tightScale;
+var halfH = effDist * Math.tan(THREE.MathUtils.degToRad((camera.fov || 42) * 0.5));
+var screenShift = halfH * (1 - 2 * stageCenterNorm);
 px = 0.0;
-py = 1.38;
-pz = PLAYER_Z + 4.55;
+py = Math.max(0.28, shopFocusY + effDist * sinP);
+pz = PLAYER_Z + effDist * cosP;
 lx = 0.0;
-ly = 0.42;
-lz = PLAYER_Z;
+ly = shopFocusY - screenShift * cosP;
+lz = PLAYER_Z + screenShift * sinP;
 } else if (G.screen === "lobby" || G.screen === "levels") {
 px = .24 + Math.sin(nowSec * .54) * .20;
 py = 1.87; pz = 6.55; lx = .02; ly = .85; lz = 1.55;
@@ -2935,11 +3087,12 @@ shopStageGroup.visible = inShop;
 if (inShop) {
 if (shopTurntable) shopTurntable.rotation.y = shopYaw;
 if (shopHaloRing) {
-var hue = (clockTime * 0.22) % 1;
-var hasLeg = !!(playerWardrobe && playerWardrobe.hasLegendary());
-if (hasLeg) shopHaloRing.material.color.setHSL(hue, 0.95, 0.62);
+var hasShineTier = !!(playerWardrobe && playerWardrobe.hasShine());
+var activeTheme = playerWardrobe && playerWardrobe.getActiveTheme ? playerWardrobe.getActiveTheme() : null;
+if (hasShineTier) shopHaloRing.material.color.setHex(0xb084ff);
+else if (activeTheme && activeTheme.accentInt) shopHaloRing.material.color.setHex(activeTheme.accentInt);
 else shopHaloRing.material.color.setHex(0x5fe3ff);
-shopHaloRing.material.opacity = hasLeg ? (0.68 + 0.18 * Math.sin(clockTime * 4.2)) : 0.56;
+shopHaloRing.material.opacity = hasShineTier ? (0.68 + 0.14 * Math.sin(clockTime * 3.2)) : (activeTheme ? 0.64 : 0.54);
 }
 }
 }
@@ -2955,23 +3108,26 @@ updatePlayer(dt, G);
 if (playerWardrobe) {
 playerWardrobe.update(clockTime);
 var rainbowSkates = playerWardrobe.hasRainbowSkates();
-var anyLegend = playerWardrobe.hasLegendary();
-if (!lowQuality && (rainbowSkates || anyLegend)) {
+var anyShine = playerWardrobe.hasShine();
+var trailPalette = playerWardrobe.getTrailPalette ? playerWardrobe.getTrailPalette() : null;
+var hasThemedSkates = !!(wardrobeRequested && wardrobeRequested.skates && trailPalette);
+if (!lowQuality && (rainbowSkates || anyShine || hasThemedSkates)) {
 rainbowSparkTimer += dt;
-var interval = (G.screen === "game" && G.running && !G.paused && !G.dead)
-? (rainbowSkates ? 0.045 : 0.09)
-: (inShop ? 0.11 : 0.22);
+var isRacing = G.screen === "game" && G.running && !G.paused && !G.dead;
+var interval = isRacing
+? (rainbowSkates ? 0.045 : anyShine ? 0.08 : 0.10)
+: (inShop ? (anyShine ? 0.11 : 0.22) : 0.26);
 if (rainbowSparkTimer >= interval) {
 rainbowSparkTimer = 0;
-var palette = [0xff4fd8, 0xffe44d, 0x4dffb8, 0x4dd6ff, 0xa86bff];
+var palette = trailPalette || [0xff62d8, 0xffe65c, 0x56f5c8, 0x66c2ff, 0xc37cff];
 var col = palette[Math.floor(clockTime * 7) % palette.length];
-if (G.screen === "game" && G.running && !G.paused && !G.dead) {
+if (isRacing) {
 var sideOff = (Math.random() - 0.5) * 0.34;
 spawnSparks(col, 1, player.position.x + sideOff, PLAYER_Z + 0.18, rainbowSkates ? 3 : 2, airHeight + 0.12);
 } else if (inShop) {
 var ang = clockTime * 2.2 + Math.random() * 1.4;
 var rad = 0.65 + Math.random() * 0.35;
-spawnSparks(col, 1, Math.cos(ang) * rad, PLAYER_Z + Math.sin(ang) * rad, 2, 0.2 + Math.random() * 0.95);
+spawnSparks(col, 1, Math.cos(ang) * rad, PLAYER_Z + Math.sin(ang) * rad, anyShine ? 2 : 1, 0.2 + Math.random() * 0.95);
 }
 }
 }
@@ -3052,6 +3208,10 @@ wardrobe: playerWardrobe ? playerWardrobe.getLoadout() : wardrobeRequested,
 wardrobeLoaded: playerWardrobe ? playerWardrobe.loadedIds() : [],
 shopStageReady: !!(shopStageGroup && shopStageGroup.userData.loaded),
 shopYaw: shopYaw,
+shopPitch: shopPitch,
+shopDist: shopDist,
+shopFocusY: shopFocusY,
+shopActiveTheme: (playerWardrobe && playerWardrobe.getActiveTheme && playerWardrobe.getActiveTheme()) ? playerWardrobe.getActiveTheme().id : "",
 pixelRatio: renderer ? renderer.getPixelRatio() : 0,
 gateVisible: !!(neonGateGroup && neonGateGroup.visible && neonGateGroup.children.length),
 sparks: sparkLife.filter(function (life) { return life > 0; }).length,
@@ -3089,6 +3249,11 @@ setJacket: setJacket,
 setWardrobe: setWardrobe,
 setShopYaw: setShopYaw,
 addShopYaw: addShopYaw,
+addShopOrbit: addShopOrbit,
+addShopZoom: addShopZoom,
+setShopView: setShopView,
+setShopFocusSlot: setShopFocusSlot,
+triggerShopCelebrate: triggerShopCelebrate,
 startIntro: startIntro,
 burst: burst,
 setBoost: setBoost,

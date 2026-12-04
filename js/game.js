@@ -12,11 +12,13 @@ var gestures = stage2 && stage1.gesture;
 var dual = gestures && stage1.dual;
 var toon = dual && stage1.toonV4;
 var fingers = Object.create(null);
-var shopSlot = "top";
-var shopDraft = { top: "", pants: "", skates: "" };
+var shopSlot = "head";
+var shopDraft = { head: "", top: "", pants: "", skates: "" };
 var shopBusy = false;
-var shopFlipBack = false;
-var shopDrag = null;
+var shopView = "front";
+var shopPointers = Object.create(null);
+var shopPinchDist = 0;
+var shopPinchPair = "";
 var rankPeriod = "all";
 var rankReqSeq = 0;
 var RANK_AVATARS = [
@@ -357,6 +359,8 @@ var ok3d = Game3D.init(canvas3d);
 if (!ok3d && global.console) console.warn("3D 初始化失败，使用 Canvas 2D");
 }
 global.addEventListener("resize", resize);
+GameAudio.init();
+Platform.ready.then(function () {
 bindUI();
 if (gestures) {
 bindGestures();
@@ -371,12 +375,14 @@ global.addEventListener("resize", measure);
 global.addEventListener("orientationchange", measure);
 document.addEventListener("visibilitychange", function () { if (!document.hidden) measure(); });
 }
-GameAudio.init();
-Platform.ready.then(function () {
 applyState();
 updateFollowButtons();
 updateEnvBadge();
 updateAudioBadge();
+global.addEventListener("beatrunner:render3dchange", function () {
+updateRenderBadge();
+if (G.screen === "shop") renderShop();
+});
 renderShop();
 showScreen("lobby");
 Platform.getFollowStatus().then(function () { updateFollowButtons(); });
@@ -474,50 +480,117 @@ button.addEventListener("contextmenu", function (event) { event.preventDefault()
 });
 document.addEventListener("keydown", onKeyDown);
 document.addEventListener("keyup", onKeyUp);
+var shopThemesEl = $("#shopThemes");
+if (shopThemesEl) shopThemesEl.addEventListener("click", onShopThemeClick);
 $("#shopCategories").addEventListener("click", function (event) {
 var button = event.target.closest("[data-slot]");
 if (!button) return;
 shopSlot = button.dataset.slot;
 GameAudio.playClick();
+if (global.Game3D && Game3D.setShopFocusSlot) Game3D.setShopFocusSlot(shopSlot);
 renderShop();
 });
 $("#shopGrid").addEventListener("click", onShopItemClick);
-$("#shopFlipBtn").addEventListener("click", function () {
-shopFlipBack = !shopFlipBack;
-if (global.Game3D && Game3D.setShopYaw) Game3D.setShopYaw(shopFlipBack ? Math.PI : 0);
+var viewBar = $("#shopViewBar");
+if (viewBar) {
+viewBar.addEventListener("click", function (event) {
+var btn = event.target.closest ? event.target.closest("[data-view]") : null;
+if (!btn) return;
+shopView = btn.dataset.view || "front";
+if (global.Game3D && Game3D.setShopView) Game3D.setShopView(shopView, false);
 GameAudio.playClick();
-$("#shopFlipBtn").textContent = shopFlipBack ? "看正面" : "看背面";
+syncShopViewButtons();
 });
+}
 $("#shopResetBtn").addEventListener("click", onShopReset);
 $("#shopSaveBtn").addEventListener("click", onShopSave);
 var stageArea = $("#shopStageArea");
 if (stageArea) {
+function activeShopPointers() {
+return Object.keys(shopPointers).map(function (k) { return shopPointers[k]; });
+}
+function pointerPairDist(a, b) {
+var dx = a.x - b.x;
+var dy = a.y - b.y;
+return Math.sqrt(dx * dx + dy * dy);
+}
 stageArea.addEventListener("pointerdown", function (event) {
 if (G.screen !== "shop") return;
-shopDrag = { id: event.pointerId, lastX: event.clientX, lastT: performance.now(), vel: 0 };
+shopPointers[event.pointerId] = {
+id: event.pointerId,
+x: event.clientX,
+y: event.clientY,
+t: performance.now(),
+vx: 0,
+vy: 0
+};
+var list = activeShopPointers();
+if (list.length >= 2) {
+shopPinchPair = [list[0].id, list[1].id].sort().join(",");
+shopPinchDist = pointerPairDist(list[0], list[1]);
+}
 if (stageArea.setPointerCapture) {
 try { stageArea.setPointerCapture(event.pointerId); } catch (e) {}
 }
 });
 stageArea.addEventListener("pointermove", function (event) {
-if (!shopDrag || shopDrag.id !== event.pointerId) return;
+var p = shopPointers[event.pointerId];
+if (!p) return;
 var now = performance.now();
-var dx = event.clientX - shopDrag.lastX;
-var dt = Math.max(0.008, (now - shopDrag.lastT) / 1000);
-shopDrag.lastX = event.clientX;
-shopDrag.lastT = now;
-var deltaYaw = dx * 0.0135;
-shopDrag.vel = deltaYaw / dt;
-if (global.Game3D && Game3D.addShopYaw) Game3D.addShopYaw(deltaYaw, 0);
-});
-function endShopDrag(event) {
-if (!shopDrag || shopDrag.id !== event.pointerId) return;
-var v = shopDrag.vel * 0.45;
-shopDrag = null;
-if (global.Game3D && Game3D.addShopYaw) Game3D.addShopYaw(0, v);
+var dx = event.clientX - p.x;
+var dy = event.clientY - p.y;
+var dt = Math.max(0.008, (now - p.t) / 1000);
+p.x = event.clientX;
+p.y = event.clientY;
+p.t = now;
+var list = activeShopPointers();
+if (list.length >= 2) {
+var pairKey = [list[0].id, list[1].id].sort().join(",");
+var dist = pointerPairDist(list[0], list[1]);
+if (pairKey === shopPinchPair && shopPinchDist > 4 && dist > 4) {
+var deltaZoom = (shopPinchDist - dist) * 0.011;
+if (global.Game3D && Game3D.addShopZoom) Game3D.addShopZoom(deltaZoom);
 }
-stageArea.addEventListener("pointerup", endShopDrag);
-stageArea.addEventListener("pointercancel", endShopDrag);
+shopPinchPair = pairKey;
+shopPinchDist = dist;
+p.vx = 0;
+p.vy = 0;
+return;
+}
+var deltaYaw = dx * 0.0135;
+var deltaPitch = dy * 0.0095;
+p.vx = deltaYaw / dt;
+p.vy = deltaPitch / dt;
+if (global.Game3D && Game3D.addShopOrbit) Game3D.addShopOrbit(deltaYaw, deltaPitch, 0, 0);
+else if (global.Game3D && Game3D.addShopYaw) Game3D.addShopYaw(deltaYaw, 0);
+});
+function endShopPointer(event) {
+var p = shopPointers[event.pointerId];
+if (!p) return;
+var vx = p.vx * 0.42;
+var vy = p.vy * 0.30;
+delete shopPointers[event.pointerId];
+var remain = activeShopPointers();
+if (remain.length >= 2) {
+shopPinchPair = [remain[0].id, remain[1].id].sort().join(",");
+shopPinchDist = pointerPairDist(remain[0], remain[1]);
+} else {
+shopPinchPair = "";
+shopPinchDist = 0;
+}
+if (remain.length === 0) {
+if (global.Game3D && Game3D.addShopOrbit) Game3D.addShopOrbit(0, 0, vx, vy);
+else if (global.Game3D && Game3D.addShopYaw) Game3D.addShopYaw(0, vx);
+}
+}
+stageArea.addEventListener("pointerup", endShopPointer);
+stageArea.addEventListener("pointercancel", endShopPointer);
+stageArea.addEventListener("lostpointercapture", endShopPointer);
+stageArea.addEventListener("wheel", function (event) {
+if (G.screen !== "shop") return;
+event.preventDefault();
+if (global.Game3D && Game3D.addShopZoom) Game3D.addShopZoom(event.deltaY * 0.0032);
+}, { passive: false });
 }
 var rankTabs = $("#rankTabs");
 if (rankTabs) {
@@ -2292,6 +2365,7 @@ return startRun(1, true);
 }
 GameAudio.stopSong();
 var levelResult = await recorded;
+if (levelResult && levelResult.firstClearBonus) G.coinsEarned += levelResult.firstClearBonus;
 G.totalScore = levelResult.total;
 G.newBest = levelResult.isLevelBest;
 G.justAllCleared = !!win && !wasAllCleared && !!levelResult.allCleared;
@@ -2434,19 +2508,34 @@ renderShop();
 toast("本地进度已重置");
 });
 }
+function syncShopViewButtons() {
+$$("#shopViewBar button").forEach(function (btn) {
+btn.setAttribute("aria-pressed", String(btn.dataset.view === shopView));
+});
+}
 function showScreen(name) {
 var enteringShop = name === "shop" && G.screen !== "shop";
 var leavingShop = G.screen === "shop" && name !== "shop";
 if (enteringShop) {
 var saved = (Platform.state && Platform.state.wardrobe) || {};
-shopDraft = { top: saved.top || "", pants: saved.pants || "", skates: saved.skates || "" };
-shopSlot = "top";
-shopFlipBack = false;
-shopDrag = null;
-if ($("#shopFlipBtn")) $("#shopFlipBtn").textContent = "看背面";
-if (global.Game3D && Game3D.setShopYaw) Game3D.setShopYaw(0);
+shopDraft = {
+head: saved.head || "",
+top: saved.top || "",
+pants: saved.pants || "",
+skates: saved.skates || ""
+};
+shopSlot = "head";
+shopView = "front";
+shopPointers = Object.create(null);
+shopPinchDist = 0;
+shopPinchPair = "";
+syncShopViewButtons();
+if (global.Game3D && Game3D.setShopView) Game3D.setShopView("front", true);
+else if (global.Game3D && Game3D.setShopYaw) Game3D.setShopYaw(0);
 } else if (leavingShop) {
-shopDrag = null;
+shopPointers = Object.create(null);
+shopPinchDist = 0;
+shopPinchPair = "";
 }
 G.screen = name;
 if (enteringShop || leavingShop) syncJacket();
@@ -2884,6 +2973,7 @@ function activeWardrobe() {
 if (G.screen === "shop") return shopDraft;
 var w = (Platform.state && Platform.state.wardrobe) || {};
 return {
+head: w.head || "",
 top: w.top || (Platform.state && Platform.state.jacketEquipped ? "top_common" : ""),
 pants: w.pants || "",
 skates: w.skates || ""
@@ -2903,34 +2993,28 @@ var list = (Platform.state && Platform.state.ownedItems) || [];
 if (list.indexOf(id) >= 0) return true;
 return id === "top_common" && !!(Platform.state && Platform.state.jacketOwned);
 }
+function detectFullTheme(draft) {
+var themes = global.WARDROBE_THEMES || [];
+for (var i = 0; i < themes.length; i += 1) {
+var t = themes[i];
+if (draft.head === t.items.head && draft.top === t.items.top &&
+draft.pants === t.items.pants && draft.skates === t.items.skates) {
+return t;
+}
+}
+return null;
+}
 function shopDraftSummary() {
-var saved = (Platform.state && Platform.state.wardrobe) || { top: "", pants: "", skates: "" };
-var slots = ["top", "pants", "skates"];
-var changed = false;
-var unowned = [];
-var cost = 0;
-var count = 0;
-var hasLegend = false;
-var byId = global.WARDROBE_BY_ID || {};
-slots.forEach(function (slot) {
-var id = shopDraft[slot] || "";
-if (id !== (saved[slot] || "")) changed = true;
-if (id) {
-count += 1;
-var item = byId[id];
-if (item && item.tier === "legend") hasLegend = true;
-if (!wardrobeOwned(id)) {
-unowned.push(id);
-cost += item ? item.price : 0;
-}
-}
-});
-return { changed: changed, unowned: unowned, cost: cost, count: count, hasLegend: hasLegend };
+if (Platform.quoteWardrobe) return Platform.quoteWardrobe(shopDraft);
+var saved = (Platform.state && Platform.state.wardrobe) || { head: "", top: "", pants: "", skates: "" };
+return { changed: false, unowned: [], rawCost: 0, cost: 0, bundleDiscount: 0, fullTheme: null, count: 0, hasShine: false, draft: saved };
 }
 function outfitLabel() {
 var w = (Platform.state && Platform.state.wardrobe) || {};
+var full = detectFullTheme(w);
+if (full) return full.emoji + " " + full.name + "套装";
 var byId = global.WARDROBE_BY_ID || {};
-var names = [w.top, w.pants, w.skates].map(function (id) {
+var names = [w.head, w.top, w.pants, w.skates].map(function (id) {
 return id && byId[id] ? byId[id].name : "";
 }).filter(Boolean);
 return names.length ? names.join(" · ") : getOutfit().name;
@@ -2939,7 +3023,20 @@ function renderShop() {
 var coins = (Platform.state && Platform.state.coins) || 0;
 $("#shopCoins").textContent = formatScore(coins) + " 金币";
 var catalog = global.WARDROBE_CATALOG || [];
-var saved = (Platform.state && Platform.state.wardrobe) || { top: "", pants: "", skates: "" };
+var themes = global.WARDROBE_THEMES || [];
+var themeById = global.WARDROBE_THEME_BY_ID || {};
+var saved = (Platform.state && Platform.state.wardrobe) || { head: "", top: "", pants: "", skates: "" };
+var sum = shopDraftSummary();
+var themesEl = $("#shopThemes");
+if (themesEl) {
+themesEl.innerHTML = themes.map(function (t) {
+var active = sum.fullTheme && sum.fullTheme.id === t.id;
+var cls = "shop-theme-pill tier-" + t.tier + (active ? " is-active" : "");
+var style = "--pill-bg:" + t.bgTint + ";--pill-accent:" + t.accentHex;
+return '<button type="button" class="' + cls + '" data-theme="' + t.id + '" style="' + style + '" aria-pressed="' + String(!!active) + '">' +
+'<span>' + t.emoji + '</span><span>' + escapeHtml(t.shortName) + '</span></button>';
+}).join("");
+}
 $$("#shopCategories button").forEach(function (button) {
 var slot = button.dataset.slot;
 button.setAttribute("aria-selected", String(slot === shopSlot));
@@ -2952,21 +3049,32 @@ var selected = shopDraft[item.slot] === item.id;
 var savedHere = saved[item.slot] === item.id;
 var statusText = selected
 ? (owned ? (savedHere ? "✓ 穿着中" : "✓ 试穿中") : ("试穿 · " + item.price + "币"))
-: (owned ? "已拥有" : (item.price + " 金币"));
+: (owned ? "已拥有" : (item.price + " 币"));
+var th = themeById[item.theme] || {};
+var style = "--card-tint:" + (th.bgTint || "#f4f7fc") + ";--card-accent:" + (th.accentHex || "#2b8dff");
 var cls = "shop-item tier-" + item.tier + (owned ? " is-owned" : "") + (selected ? " is-selected" : "");
-return '<button type="button" class="' + cls + '" data-item="' + item.id + '" aria-pressed="' + String(selected) + '">' +
+return '<button type="button" class="' + cls + '" data-item="' + item.id + '" style="' + style + '" aria-pressed="' + String(selected) + '">' +
 '<span class="shop-tier">' + escapeHtml(item.tierLabel) + '</span>' +
-'<span class="shop-thumb"><img src="' + item.thumb + '" alt="' + escapeHtml(item.name) + '" width="60" height="60"></span>' +
+'<span class="shop-thumb"><img src="' + item.thumb + '" alt="' + escapeHtml(item.name) + '" width="62" height="62"></span>' +
 '<span class="shop-name">' + escapeHtml(item.name) + '</span>' +
 '<span class="shop-state">' + escapeHtml(statusText) + '</span>' +
 '</button>';
 }).join("");
-var sum = shopDraftSummary();
+var is3dLive = !!(global.Game3D && Game3D.isAvailable && Game3D.isAvailable() && Platform.state && Platform.state.settings && Platform.state.settings.render3d !== false);
 var tag = $("#shopPreviewTag");
 if (tag) {
-if (sum.count > 0) {
+if (!is3dLive) {
 tag.hidden = false;
-tag.textContent = sum.hasLegend ? ("高阶炫光 · " + sum.count + "件") : ("已搭 " + sum.count + " 件");
+tag.style.setProperty("--tag-accent", "#334155");
+tag.textContent = "2D模式 · 开3D享完整试穿";
+} else if (sum.fullTheme) {
+tag.hidden = false;
+tag.style.setProperty("--tag-accent", sum.fullTheme.accentHex || "#1e293b");
+tag.textContent = sum.fullTheme.emoji + " " + sum.fullTheme.name + (sum.bundleDiscount > 0 ? (" · 套装省" + sum.bundleDiscount) : " 套装");
+} else if (sum.count > 0) {
+tag.hidden = false;
+tag.style.setProperty("--tag-accent", sum.hasShine ? "#7c4dff" : "#1e293b");
+tag.textContent = sum.hasShine ? ("星糖闪耀 · " + sum.count + "件") : ("已搭 " + sum.count + " 件");
 } else {
 tag.hidden = true;
 }
@@ -2978,7 +3086,7 @@ resetBtn.textContent = sum.changed ? "还原穿搭" : "全部卸下";
 }
 var saveBtn = $("#shopSaveBtn");
 if (saveBtn) {
-saveBtn.classList.toggle("is-legend", sum.hasLegend && (sum.changed || sum.unowned.length > 0));
+saveBtn.classList.toggle("is-shine", sum.hasShine && (sum.changed || sum.unowned.length > 0));
 if (shopBusy) {
 saveBtn.disabled = true;
 saveBtn.textContent = "保存中...";
@@ -2988,14 +3096,36 @@ saveBtn.textContent = "已保存当前穿搭";
 } else if (sum.unowned.length > 0) {
 var affordable = coins >= sum.cost;
 saveBtn.disabled = !affordable;
+var saveHint = sum.bundleDiscount > 0 ? (" · 省" + sum.bundleDiscount) : "";
 saveBtn.textContent = affordable
-? ("购买并保存 (" + formatScore(sum.cost) + " 金币)")
-: ("金币不足 (需 " + formatScore(sum.cost) + ")");
+? ("购买并保存 (" + formatScore(sum.cost) + " 币" + saveHint + ")")
+: ("金币不足 (需 " + formatScore(sum.cost) + " 币)");
 } else {
 saveBtn.disabled = false;
 saveBtn.textContent = "确认保存穿搭";
 }
 }
+}
+function onShopThemeClick(event) {
+if (shopBusy) return;
+var btn = event.target.closest ? event.target.closest("[data-theme]") : null;
+if (!btn) return;
+var theme = (global.WARDROBE_THEME_BY_ID || {})[btn.getAttribute("data-theme")];
+if (!theme || !theme.items) return;
+shopDraft = {
+head: theme.items.head || "",
+top: theme.items.top || "",
+pants: theme.items.pants || "",
+skates: theme.items.skates || ""
+};
+shopView = "front";
+syncShopViewButtons();
+GameAudio.playClick();
+syncJacket();
+if (global.Game3D && Game3D.setShopView) Game3D.setShopView("front", false);
+else if (global.Game3D && Game3D.setShopFocusSlot) Game3D.setShopFocusSlot("full");
+if (global.Game3D && Game3D.triggerShopCelebrate) Game3D.triggerShopCelebrate();
+renderShop();
 }
 function onShopItemClick(event) {
 if (shopBusy) return;
@@ -3004,9 +3134,11 @@ if (!btn) return;
 var id = btn.getAttribute("data-item");
 var item = (global.WARDROBE_BY_ID || {})[id];
 if (!item) return;
-shopDraft[item.slot] = shopDraft[item.slot] === id ? "" : id;
+var equipping = shopDraft[item.slot] !== id;
+shopDraft[item.slot] = equipping ? id : "";
 GameAudio.playClick();
 syncJacket();
+if (equipping && global.Game3D && Game3D.triggerShopCelebrate) Game3D.triggerShopCelebrate();
 renderShop();
 }
 function onShopReset() {
@@ -3014,10 +3146,15 @@ if (shopBusy) return;
 var sum = shopDraftSummary();
 if (sum.changed) {
 var saved = (Platform.state && Platform.state.wardrobe) || {};
-shopDraft = { top: saved.top || "", pants: saved.pants || "", skates: saved.skates || "" };
+shopDraft = {
+head: saved.head || "",
+top: saved.top || "",
+pants: saved.pants || "",
+skates: saved.skates || ""
+};
 toast("已还原上次保存的穿搭");
 } else {
-shopDraft = { top: "", pants: "", skates: "" };
+shopDraft = { head: "", top: "", pants: "", skates: "" };
 toast("已预览默认穿搭，点保存生效");
 }
 GameAudio.playClick();
@@ -3031,9 +3168,14 @@ if (!sum.changed) return;
 shopBusy = true;
 renderShop();
 try {
-await Platform.saveWardrobe(shopDraft, sum.unowned, sum.cost);
+var savedOk = await Platform.saveWardrobe(shopDraft);
+if (!savedOk) {
+toast("金币不足或存档暂不可用，请重试");
+return;
+}
 if (sum.unowned.length > 0) GameAudio.playCoin();
 else GameAudio.playClick();
+if (global.Game3D && Game3D.triggerShopCelebrate) Game3D.triggerShopCelebrate();
 updateLobby();
 toast(sum.unowned.length > 0 ? "已购买并保存穿搭，赛道同步生效" : "穿搭已保存，回到赛道即可使用");
 } catch (error) {

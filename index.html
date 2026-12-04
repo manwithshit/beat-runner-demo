@@ -244,20 +244,26 @@
       <div class="shop-head">
         <button class="back" type="button" data-back="lobby" aria-label="返回首页">←</button>
         <h2>轮滑商店</h2>
-        <button id="shopFlipBtn" class="shop-flip" type="button" aria-label="切换正背面">转身</button>
+        <div id="shopViewBar" class="shop-view-bar" role="group" aria-label="视角切换">
+          <button type="button" data-view="front" aria-pressed="true">正面</button>
+          <button type="button" data-view="back" aria-pressed="false">背面</button>
+          <button type="button" data-view="top" aria-pressed="false">看头顶</button>
+        </div>
         <span id="shopCoins" class="coin-pill">0 金币</span>
       </div>
-      <div id="shopStageArea" class="shop-stage-area" role="region" aria-label="角色360度展示台">
+      <div id="shopStageArea" class="shop-stage-area" role="region" aria-label="角色360度全景展示台">
         <div class="shop-stage-hint">
-          <span>↔ 拖动 360° 查看正背面</span>
+          <span>↔ 360° 旋转 · ↕ 上下俯仰看头顶</span>
           <b id="shopPreviewTag" hidden></b>
         </div>
       </div>
       <div class="shop-deck">
+        <div id="shopThemes" class="shop-themes" role="group" aria-label="一键套穿主题"></div>
         <div id="shopCategories" class="shop-categories" role="tablist" aria-label="装备分类">
-          <button type="button" role="tab" data-slot="top" aria-selected="true">上衣</button>
-          <button type="button" role="tab" data-slot="pants" aria-selected="false">裤子</button>
-          <button type="button" role="tab" data-slot="skates" aria-selected="false">轮滑鞋</button>
+          <button type="button" role="tab" data-slot="head" aria-selected="true">🐾 头套</button>
+          <button type="button" role="tab" data-slot="top" aria-selected="false">👕 上衣</button>
+          <button type="button" role="tab" data-slot="pants" aria-selected="false">👖 裤子</button>
+          <button type="button" role="tab" data-slot="skates" aria-selected="false">🛼 轮滑鞋</button>
         </div>
         <div id="shopGrid" class="shop-grid" aria-live="polite"></div>
         <div class="shop-footer">
@@ -364,7 +370,6 @@
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
   </main>
 
-  <script src="demo-bar.js"></script>
   <script src="js/stage1-assets.js"></script>
   <script src="js/levels.js"></script>
   <script src="js/platform.js"></script>
@@ -384,5 +389,6 @@
   <script src="js/poster.js"></script>
   <script src="js/race.js"></script>
   <script src="js/game.js"></script>
+  <script src="demo-bar.js"></script>
 </body>
 </html>

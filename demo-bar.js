@@ -2,10 +2,23 @@
   "use strict";
   var STORAGE_KEY = "beatrunner_four_stage_v72";
   var ALL_ITEMS = [
-    "top_common", "top_mid", "top_legend",
-    "pants_common", "pants_mid", "pants_legend",
-    "skates_common", "skates_mid", "skates_legend"
+    "head_street", "top_common", "pants_common", "skates_common",
+    "head_dino", "top_dino", "pants_dino", "skates_dino",
+    "head_panda", "top_panda", "pants_panda", "skates_panda",
+    "head_capybara", "top_capybara", "pants_capybara", "skates_capybara",
+    "head_bunny", "top_bunny", "pants_bunny", "skates_bunny",
+    "head_shark", "top_shark", "pants_shark", "skates_shark",
+    "head_unicorn", "top_unicorn", "pants_unicorn", "skates_unicorn"
   ];
+  var THEME_LOADOUTS = {
+    street: { head: "head_street", top: "top_common", pants: "pants_common", skates: "skates_common" },
+    dino: { head: "head_dino", top: "top_dino", pants: "pants_dino", skates: "skates_dino" },
+    panda: { head: "head_panda", top: "top_panda", pants: "pants_panda", skates: "skates_panda" },
+    capybara: { head: "head_capybara", top: "top_capybara", pants: "pants_capybara", skates: "skates_capybara" },
+    bunny: { head: "head_bunny", top: "top_bunny", pants: "pants_bunny", skates: "skates_bunny" },
+    shark: { head: "head_shark", top: "top_shark", pants: "pants_shark", skates: "skates_shark" },
+    unicorn: { head: "head_unicorn", top: "top_unicorn", pants: "pants_unicorn", skates: "skates_unicorn" }
+  };
   var MOCK_FLAG_KEY = "beatrunner_demo_mock_rank_v1";
 
   function readRawState() {
@@ -110,19 +123,19 @@
   }
   applyMockHook();
 
-  function equipPreset(tier) {
+  function equipPreset(themeId) {
     var cur = readRawState();
     var owned = Array.isArray(cur.ownedItems) ? cur.ownedItems.slice() : [];
     ALL_ITEMS.forEach(function (id) { if (owned.indexOf(id) === -1) owned.push(id); });
-    var wardrobe = tier
-      ? { top: "top_" + tier, pants: "pants_" + tier, skates: "skates_" + tier }
-      : { top: "", pants: "", skates: "" };
+    var wardrobe = themeId && THEME_LOADOUTS[themeId]
+      ? THEME_LOADOUTS[themeId]
+      : { head: "", top: "", pants: "", skates: "" };
     writeRawState({
       coins: 999999,
       ownedItems: owned,
       wardrobe: wardrobe,
       jacketOwned: true,
-      jacketEquipped: tier === "common"
+      jacketEquipped: wardrobe.top === "top_common"
     });
     location.reload();
   }
@@ -152,7 +165,7 @@
       ".br-demo-btn{background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.18);border-radius:8px;padding:7px 6px;font-size:11px;font-weight:600;cursor:pointer;text-align:center;}",
       ".br-demo-btn:active{transform:scale(.96);}",
       ".br-demo-btn.full{grid-column:1/-1;}",
-      ".br-demo-btn.gold{background:linear-gradient(135deg,#f59e0b,#ec4899);border-color:transparent;}",
+      ".br-demo-btn.gold{background:#7c4dff;border-color:transparent;}",
       ".br-demo-btn.on{background:#10b981;border-color:transparent;}"
     ].join("");
     document.head.appendChild(style);
@@ -161,11 +174,15 @@
     wrap.id = "br-demo-wrap";
     wrap.innerHTML = [
       '<div id="br-demo-panel">',
-      '  <div class="br-demo-title"><span>体验试玩工具（无限金币）</span><span style="opacity:.7">v7.1</span></div>',
+      '  <div class="br-demo-title"><span>体验试玩工具（全解锁+无限币）</span><span style="opacity:.7">v7.2</span></div>',
       '  <div class="br-demo-grid">',
-      '    <button class="br-demo-btn gold full" data-act="legend">✨ 一键满装·传说</button>',
-      '    <button class="br-demo-btn" data-act="mid">⚡ 满装·进阶</button>',
-      '    <button class="br-demo-btn" data-act="common">🧥 满装·普通</button>',
+      '    <button class="br-demo-btn gold full" data-act="unicorn">🦄 满装·星糖独角兽</button>',
+      '    <button class="br-demo-btn" data-act="dino">🦖 暴龙崽崽</button>',
+      '    <button class="br-demo-btn" data-act="capybara">🦫 卡皮巴拉</button>',
+      '    <button class="br-demo-btn" data-act="panda">🐼 滚滚熊猫</button>',
+      '    <button class="br-demo-btn" data-act="bunny">🐰 草莓甜兔</button>',
+      '    <button class="br-demo-btn" data-act="shark">🦈 深海鲨鲨</button>',
+      '    <button class="br-demo-btn" data-act="street">🛹 晴空街头</button>',
       '    <button class="br-demo-btn" data-act="none">🔄 卸下装备</button>',
       '    <button class="br-demo-btn" data-act="coins">🪙 补满金币</button>',
       '    <button class="br-demo-btn full" data-act="reset1">🏁 重置回第 1 关（保留穿搭）</button>',
@@ -187,9 +204,7 @@
       if (!btn) return;
       e.stopPropagation();
       var act = btn.getAttribute("data-act");
-      if (act === "legend") equipPreset("legend");
-      else if (act === "mid") equipPreset("mid");
-      else if (act === "common") equipPreset("common");
+      if (THEME_LOADOUTS[act]) equipPreset(act);
       else if (act === "none") equipPreset("");
       else if (act === "coins") { writeRawState({ coins: 999999 }); ensureInfiniteCoins(); location.reload(); }
       else if (act === "reset1") resetToStage1();

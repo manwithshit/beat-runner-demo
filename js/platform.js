@@ -12,7 +12,7 @@ equipped: "default",
 jacketOwned: false,
 jacketEquipped: false,
 ownedItems: [],
-wardrobe: { top: "", pants: "", skates: "" },
+wardrobe: { head: "", top: "", pants: "", skates: "" },
 scores: [],
 levelBests: global.LEVELS.map(function () { return 0; }),
 levelCleared: global.LEVELS.map(function () { return false; }),
@@ -70,6 +70,18 @@ app.dataset.insets = "native";
 function isMiniTool() {
 return !!miniTool();
 }
+var LEGACY_ITEM_MAP = {
+top_mid: "top_dino",
+pants_mid: "pants_dino",
+skates_mid: "skates_dino",
+top_legend: "top_unicorn",
+pants_legend: "pants_unicorn",
+skates_legend: "skates_unicorn"
+};
+function migrateItemId(id) {
+if (typeof id !== "string" || !id) return "";
+return LEGACY_ITEM_MAP[id] || id;
+}
 function normalize(raw) {
 var source = raw && typeof raw === "object" ? raw : {};
 var state = clone(DEFAULT_STATE);
@@ -81,14 +93,19 @@ if (typeof source.equipped === "string") state.equipped = source.equipped;
 state.jacketOwned = source.jacketOwned === true;
 state.jacketEquipped = state.jacketOwned && source.jacketEquipped === true;
 state.ownedItems = Array.isArray(source.ownedItems)
-? source.ownedItems.filter(function (id, idx, arr) { return typeof id === "string" && id && arr.indexOf(id) === idx; })
+? source.ownedItems.map(migrateItemId).filter(function (id, idx, arr) { return !!id && arr.indexOf(id) === idx; })
 : [];
 if (state.jacketOwned && state.ownedItems.indexOf("top_common") === -1) state.ownedItems.push("top_common");
 var srcW = source.wardrobe && typeof source.wardrobe === "object" ? source.wardrobe : {};
+var mHead = migrateItemId(srcW.head);
+var mTop = migrateItemId(srcW.top);
+var mPants = migrateItemId(srcW.pants);
+var mSkates = migrateItemId(srcW.skates);
 state.wardrobe = {
-top: typeof srcW.top === "string" && state.ownedItems.indexOf(srcW.top) >= 0 ? srcW.top : (state.jacketEquipped ? "top_common" : ""),
-pants: typeof srcW.pants === "string" && state.ownedItems.indexOf(srcW.pants) >= 0 ? srcW.pants : "",
-skates: typeof srcW.skates === "string" && state.ownedItems.indexOf(srcW.skates) >= 0 ? srcW.skates : ""
+head: mHead && state.ownedItems.indexOf(mHead) >= 0 ? mHead : "",
+top: mTop && state.ownedItems.indexOf(mTop) >= 0 ? mTop : (state.jacketEquipped ? "top_common" : ""),
+pants: mPants && state.ownedItems.indexOf(mPants) >= 0 ? mPants : "",
+skates: mSkates && state.ownedItems.indexOf(mSkates) >= 0 ? mSkates : ""
 };
 state.jacketOwned = state.ownedItems.indexOf("top_common") >= 0;
 state.jacketEquipped = state.wardrobe.top === "top_common";
@@ -144,12 +161,29 @@ if (typeof data === "object") return data;
 return null;
 }
 var storageLoadFailed = false;
+var initialLoadDone = false;
+function isExplicitKeyMissingMessage(msg) {
+var cleaned = String(msg || "").trim().replace(/^getStorage\s*:\s*fail\s*/i, "").trim();
+if (!cleaned) return false;
+return /^(?:data|key|storage\s+key)\s+(?:not\s+found|does\s+not\s+exist|not\s+exist)$/i.test(cleaned) ||
+/^no\s+such\s+key$/i.test(cleaned);
+}
 async function readSave(key) {
 try {
 if (isMiniTool()) {
 if (!has("getStorage")) return { status: "error", value: null };
 var response = await miniTool().getStorage({ key: key });
-if (!response || response.data === undefined || response.data === null || response.data === "") {
+if (!response || typeof response !== "object") {
+return { status: "error", value: null };
+}
+var respMsg = typeof response.errMsg === "string" ? response.errMsg : "";
+var respCode = Number(response.errCode || response.code) || 0;
+if (respCode !== 0 || /fail/i.test(respMsg)) {
+return isExplicitKeyMissingMessage(respMsg)
+? { status: "missing", value: null }
+: { status: "error", value: null };
+}
+if (response.data === undefined || response.data === null || response.data === "") {
 return { status: "missing", value: null };
 }
 var parsedMini = parseStored(response.data);
@@ -161,7 +195,7 @@ var parsedLocal = parseStored(raw);
 return parsedLocal ? { status: "found", value: parsedLocal } : { status: "error", value: null };
 } catch (error) {
 var msg = String((error && (error.errMsg || error.message)) || "");
-if (isMiniTool() && /not\s*found|no\s*such|does\s*not\s*exist|key\s*not\s*exist/i.test(msg)) {
+if (isMiniTool() && isExplicitKeyMissingMessage(msg)) {
 return { status: "missing", value: null };
 }
 return { status: "error", value: null };
@@ -174,14 +208,29 @@ var previous = null;
 if (curRes.status === "error") {
 storageLoadFailed = true;
 } else if (curRes.status === "missing") {
-var v71 = await readSave("beatrunner_four_stage_v71");
-var v70 = v71.status === "found" ? { status: "missing", value: null } : await readSave("beatrunner_four_stage_v7");
-var fourStage = v71.value || v70.value;
-var prevFallback = fourStage ? null : ((await readSave(previousKey)).value || (await readSave(legacyKey)).value);
-previous = fourStage || prevFallback;
-if (previous) {
-var clearedIndex = fourStage && Array.isArray(fourStage.levelCleared) ? fourStage.levelCleared.lastIndexOf(true) + 1 : 0;
-var prevUnlocked = fourStage ? Number(fourStage.unlockedThrough) || 0 : 0;
+var fallbacks = [
+{ key: "beatrunner_four_stage_v71", fourStage: true },
+{ key: "beatrunner_four_stage_v7", fourStage: true },
+{ key: previousKey, fourStage: false },
+{ key: legacyKey, fourStage: false }
+];
+var foundFourStage = null;
+for (var fi = 0; fi < fallbacks.length; fi += 1) {
+var fb = await readSave(fallbacks[fi].key);
+if (fb.status === "error") {
+storageLoadFailed = true;
+previous = null;
+break;
+}
+if (fb.status === "found") {
+previous = fb.value;
+if (fallbacks[fi].fourStage) foundFourStage = fb.value;
+break;
+}
+}
+if (previous && !storageLoadFailed) {
+var clearedIndex = foundFourStage && Array.isArray(foundFourStage.levelCleared) ? foundFourStage.levelCleared.lastIndexOf(true) + 1 : 0;
+var prevUnlocked = foundFourStage ? Number(foundFourStage.unlockedThrough) || 0 : 0;
 current = {
 coins: previous.coins, outfits: previous.outfits, equipped: previous.equipped,
 jacketOwned: previous.jacketOwned, jacketEquipped: previous.jacketEquipped,
@@ -192,15 +241,22 @@ settings: previous.settings, followStatus: previous.followStatus
 }
 }
 Platform.state = normalize(current);
+initialLoadDone = true;
 if (previous && !storageLoadFailed) await save();
 return Platform;
 }
 var pendingSave = Promise.resolve();
+function enqueuePersist(fn) {
+var result = pendingSave.then(fn);
+pendingSave = result.then(function () {}, function () {});
+return result;
+}
 function save() {
-if (storageLoadFailed) return Promise.resolve(false);
-var snapshot = JSON.stringify(Platform.state);
-pendingSave = pendingSave.then(function () { return persist(snapshot); });
-return pendingSave;
+if (!initialLoadDone || storageLoadFailed) return Promise.resolve(false);
+return enqueuePersist(function () {
+if (!initialLoadDone || storageLoadFailed) return false;
+return persist(JSON.stringify(Platform.state));
+});
 }
 async function persist(text) {
 if (has("setStorage")) {
@@ -238,6 +294,7 @@ return required.filter(function (name) { return !has(name); });
 };
 Platform.ready = load().catch(function () {
 storageLoadFailed = true;
+initialLoadDone = true;
 Platform.state = normalize(null);
 return Platform;
 });
@@ -498,12 +555,14 @@ var value = Math.max(0, Math.round(Number(score) || 0));
 var wasCleared = !!Platform.state.levelCleared[i];
 var prevBest = Platform.state.levelBests[i] || 0;
 var isLevelBest = !!cleared && value > prevBest;
+var newlyCleared = !!cleared && !wasCleared;
+var firstClearBonus = newlyCleared ? 50 : 0;
 if (cleared) {
 Platform.state.levelBests[i] = Math.max(prevBest, value);
 Platform.state.levelCleared[i] = true;
 if (allPerfect) Platform.state.levelPerfect[i] = true;
 }
-Platform.state.coins += Math.max(0, Math.round(Number(coins) || 0));
+Platform.state.coins += Math.max(0, Math.round(Number(coins) || 0)) + firstClearBonus;
 var total = Platform.getTotalScore();
 Platform.state.totalBest = Math.max(Platform.state.totalBest || 0, total);
 Platform.state.best = Math.max(Platform.state.best || 0, Platform.state.totalBest);
@@ -513,7 +572,8 @@ index: i,
 levelBest: Platform.state.levelBests[i],
 isLevelBest: isLevelBest,
 wasCleared: wasCleared,
-newlyCleared: !!cleared && !wasCleared,
+newlyCleared: newlyCleared,
+firstClearBonus: firstClearBonus,
 total: total,
 allCleared: Platform.allCleared()
 };
@@ -522,94 +582,208 @@ Platform.addCoins = async function (amount) {
 Platform.state.coins = Math.max(0, Math.round(Platform.state.coins + Number(amount || 0)));
 await save();
 };
-Platform.spendCoins = async function (amount) {
+Platform.spendCoins = function (amount) {
+if (!initialLoadDone || storageLoadFailed) return Promise.resolve(false);
 var value = Math.max(0, Math.round(Number(amount) || 0));
-if (Platform.state.coins < value) return false;
-Platform.state.coins -= value;
-await save();
+return enqueuePersist(async function () {
+var state = Platform.state;
+if (state.coins < value) return false;
+var candidate = clone(state);
+candidate.coins -= value;
+var written = await persist(JSON.stringify(candidate));
+if (!written) return false;
+state.coins = Math.max(0, state.coins - value);
 return true;
+});
 };
-Platform.buyOutfit = async function (id, price) {
-if (Platform.state.outfits.indexOf(id) >= 0) return true;
-if (Platform.state.coins < price) return false;
-Platform.state.coins -= price;
-Platform.state.outfits.push(id);
-Platform.state.equipped = id;
-await save();
+Platform.buyOutfit = function (id, price) {
+if (!initialLoadDone || storageLoadFailed) return Promise.resolve(false);
+var cost = Math.max(0, Math.round(Number(price) || 0));
+return enqueuePersist(async function () {
+var state = Platform.state;
+if (state.outfits.indexOf(id) >= 0) return true;
+if (state.coins < cost) return false;
+var candidate = clone(state);
+candidate.coins -= cost;
+candidate.outfits.push(id);
+candidate.equipped = id;
+var written = await persist(JSON.stringify(candidate));
+if (!written) return false;
+state.coins = Math.max(0, state.coins - cost);
+if (state.outfits.indexOf(id) === -1) state.outfits.push(id);
+state.equipped = id;
 return true;
+});
 };
-Platform.equipOutfit = async function (id) {
-if (Platform.state.outfits.indexOf(id) === -1) return false;
-Platform.state.equipped = id;
-await save();
+Platform.equipOutfit = function (id) {
+if (!initialLoadDone || storageLoadFailed) return Promise.resolve(false);
+return enqueuePersist(async function () {
+var state = Platform.state;
+if (state.outfits.indexOf(id) === -1) return false;
+var candidate = clone(state);
+candidate.equipped = id;
+var written = await persist(JSON.stringify(candidate));
+if (!written) return false;
+state.equipped = id;
 return true;
+});
 };
 Platform.jacketPrice = 60;
 var jacketRequest = null;
 Platform.wearJacket = function (equipped, purchase) {
 if (jacketRequest) return jacketRequest;
+if (!initialLoadDone || storageLoadFailed) return Promise.resolve(false);
+var wantEquipped = !!equipped;
+var allowPurchase = !!purchase;
+jacketRequest = enqueuePersist(async function () {
 var state = Platform.state;
-var charge = equipped && !state.jacketOwned ? Platform.jacketPrice : 0;
-if (charge && (!purchase || state.coins < charge)) return Promise.resolve(false);
-var oldOwned = state.jacketOwned, oldEquipped = state.jacketEquipped;
-var oldItems = state.ownedItems.slice(), oldTop = state.wardrobe.top;
-state.coins -= charge;
+var charge = wantEquipped && !state.jacketOwned ? Platform.jacketPrice : 0;
+if (charge && (!allowPurchase || state.coins < charge)) return false;
+var candidate = clone(state);
+candidate.coins -= charge;
+candidate.jacketOwned = candidate.jacketOwned || !!charge;
+candidate.jacketEquipped = candidate.jacketOwned && wantEquipped;
+if (candidate.jacketOwned && candidate.ownedItems.indexOf("top_common") === -1) candidate.ownedItems.push("top_common");
+candidate.wardrobe.top = candidate.jacketEquipped ? "top_common" : (candidate.wardrobe.top === "top_common" ? "" : candidate.wardrobe.top);
+var written = await persist(JSON.stringify(candidate));
+if (!written) throw new Error("换装存档失败，请重试");
+state.coins = Math.max(0, state.coins - charge);
 state.jacketOwned = state.jacketOwned || !!charge;
-state.jacketEquipped = state.jacketOwned && equipped;
+state.jacketEquipped = state.jacketOwned && wantEquipped;
 if (state.jacketOwned && state.ownedItems.indexOf("top_common") === -1) state.ownedItems.push("top_common");
-state.wardrobe.top = state.jacketEquipped ? "top_common" : (oldTop === "top_common" ? "" : oldTop);
-jacketRequest = save().then(function (written) {
+state.wardrobe.top = state.jacketEquipped ? "top_common" : (state.wardrobe.top === "top_common" ? "" : state.wardrobe.top);
+return true;
+}).then(function (ok) {
 jacketRequest = null;
-if (written) return true;
-state.coins += charge;
-state.jacketOwned = oldOwned;
-state.jacketEquipped = oldEquipped;
-state.ownedItems = oldItems;
-state.wardrobe.top = oldTop;
-save();
-throw new Error("换装存档失败，请重试");
+return ok;
+}, function (err) {
+jacketRequest = null;
+throw err;
 });
 return jacketRequest;
 };
-var wardrobeRequest = null;
-Platform.saveWardrobe = function (draft, purchaseIds, totalCost) {
-if (wardrobeRequest) return wardrobeRequest;
+function isItemOwnedInState(state, id) {
+if (!id) return true;
+var list = (state && state.ownedItems) || [];
+if (list.indexOf(id) >= 0) return true;
+return id === "top_common" && !!(state && state.jacketOwned);
+}
+function detectThemeForLoadout(loadout) {
+var themes = global.WARDROBE_THEMES || [];
+for (var i = 0; i < themes.length; i += 1) {
+var t = themes[i];
+if (loadout.head === t.items.head && loadout.top === t.items.top &&
+loadout.pants === t.items.pants && loadout.skates === t.items.skates) {
+return t;
+}
+}
+return null;
+}
+Platform.quoteWardrobe = function (draft) {
 var state = Platform.state;
-var cost = Math.max(0, Math.round(Number(totalCost) || 0));
-var buy = Array.isArray(purchaseIds) ? purchaseIds.filter(function (id) {
-return typeof id === "string" && id && state.ownedItems.indexOf(id) === -1;
-}) : [];
-if (cost > state.coins) return Promise.resolve(false);
-var snapCoins = state.coins;
-var snapItems = state.ownedItems.slice();
-var snapWardrobe = { top: state.wardrobe.top, pants: state.wardrobe.pants, skates: state.wardrobe.skates };
-var snapJOwned = state.jacketOwned, snapJEq = state.jacketEquipped;
-state.coins -= cost;
-buy.forEach(function (id) { state.ownedItems.push(id); });
-["top", "pants", "skates"].forEach(function (slot) {
-var nextId = draft && typeof draft[slot] === "string" ? draft[slot] : "";
+var saved = (state && state.wardrobe) || { head: "", top: "", pants: "", skates: "" };
+var slots = ["head", "top", "pants", "skates"];
+var byId = global.WARDROBE_BY_ID || {};
+var normalized = { head: "", top: "", pants: "", skates: "" };
+var changed = false;
+var unowned = [];
+var rawCost = 0;
+var count = 0;
+var hasShine = false;
+slots.forEach(function (slot) {
+var rawId = draft && typeof draft[slot] === "string" ? migrateItemId(draft[slot]) : "";
+var item = rawId ? byId[rawId] : null;
+var id = (item && item.slot === slot) ? item.id : "";
+normalized[slot] = id;
+if (id !== (saved[slot] || "")) changed = true;
+if (id) {
+count += 1;
+if (item.tier === "shine") hasShine = true;
+if (!isItemOwnedInState(state, id)) {
+unowned.push(id);
+rawCost += Math.max(0, Math.round(Number(item.price) || 0));
+}
+}
+});
+var fullTheme = detectThemeForLoadout(normalized);
+var cost = rawCost;
+var bundleDiscount = 0;
+if (fullTheme && unowned.length > 0 && typeof fullTheme.bundlePrice === "number") {
+var ownedInSet = 4 - unowned.length;
+var remainingBundle = Math.max(0, fullTheme.bundlePrice - ownedInSet * fullTheme.unitPrice);
+if (remainingBundle < rawCost) {
+cost = remainingBundle;
+bundleDiscount = rawCost - cost;
+}
+}
+return {
+draft: normalized,
+changed: changed,
+unowned: unowned,
+rawCost: rawCost,
+cost: cost,
+bundleDiscount: bundleDiscount,
+fullTheme: fullTheme,
+count: count,
+hasShine: hasShine
+};
+};
+var wardrobeRequest = null;
+Platform.saveWardrobe = function (draft) {
+if (wardrobeRequest) return wardrobeRequest;
+if (!initialLoadDone || storageLoadFailed) return Promise.resolve(false);
+var requested = draft ? {
+head: draft.head || "",
+top: draft.top || "",
+pants: draft.pants || "",
+skates: draft.skates || ""
+} : { head: "", top: "", pants: "", skates: "" };
+wardrobeRequest = enqueuePersist(async function () {
+var state = Platform.state;
+var quote = Platform.quoteWardrobe(requested);
+if (!quote.changed) return true;
+if (quote.cost > state.coins) return false;
+var candidate = clone(state);
+candidate.coins -= quote.cost;
+quote.unowned.forEach(function (id) {
+if (candidate.ownedItems.indexOf(id) === -1) candidate.ownedItems.push(id);
+});
+["head", "top", "pants", "skates"].forEach(function (slot) {
+var nextId = quote.draft[slot] || "";
+candidate.wardrobe[slot] = nextId && candidate.ownedItems.indexOf(nextId) >= 0 ? nextId : "";
+});
+candidate.jacketOwned = candidate.ownedItems.indexOf("top_common") >= 0;
+candidate.jacketEquipped = candidate.wardrobe.top === "top_common";
+var written = await persist(JSON.stringify(candidate));
+if (!written) throw new Error("穿搭存档失败，请重试");
+state.coins = Math.max(0, state.coins - quote.cost);
+quote.unowned.forEach(function (id) {
+if (state.ownedItems.indexOf(id) === -1) state.ownedItems.push(id);
+});
+["head", "top", "pants", "skates"].forEach(function (slot) {
+var nextId = quote.draft[slot] || "";
 state.wardrobe[slot] = nextId && state.ownedItems.indexOf(nextId) >= 0 ? nextId : "";
 });
 state.jacketOwned = state.ownedItems.indexOf("top_common") >= 0;
 state.jacketEquipped = state.wardrobe.top === "top_common";
-wardrobeRequest = save().then(function (written) {
+return true;
+}).then(function (ok) {
 wardrobeRequest = null;
-if (written) return true;
-state.coins = snapCoins;
-state.ownedItems = snapItems;
-state.wardrobe = snapWardrobe;
-state.jacketOwned = snapJOwned;
-state.jacketEquipped = snapJEq;
-throw new Error("穿搭存档失败，请重试");
+return ok;
+}, function (err) {
+wardrobeRequest = null;
+throw err;
 });
 return wardrobeRequest;
 };
 Platform.setSetting = async function (key, value) {
+if (!initialLoadDone) return false;
 Platform.state.settings[key] = value;
-await save();
+return await save();
 };
 Platform.reset = async function () {
 storageLoadFailed = false;
+initialLoadDone = true;
 Platform.state = normalize(null);
 await save();
 };
