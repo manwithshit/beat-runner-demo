@@ -2723,11 +2723,17 @@ updateLives();
 }
 function updateLives() {
 var row = $("#livesRow");
+if (!row) return;
+var key = G.lives + "/" + G.maxLives;
+if (row.dataset.livesKey === key) return;
+row.dataset.livesKey = key;
 var html = "";
 for (var i = 0; i < G.maxLives; i += 1) {
-html += i < G.lives ? "♥" : "♡";
+var src = i < G.lives ? "assets/icons/ui-heart-full.svg" : "assets/icons/ui-heart-empty.svg";
+html += '<img class="life-ico" src="' + src + '" alt="" width="16" height="16">';
 }
-row.textContent = html;
+row.innerHTML = html;
+row.setAttribute("aria-label", "生命 " + key);
 }
 function showDeathModal() {
 var canRevive = !G.revived;
@@ -3012,7 +3018,7 @@ return { changed: false, unowned: [], rawCost: 0, cost: 0, bundleDiscount: 0, fu
 function outfitLabel() {
 var w = (Platform.state && Platform.state.wardrobe) || {};
 var full = detectFullTheme(w);
-if (full) return full.emoji + " " + full.name + "套装";
+if (full) return full.name + "套装";
 var byId = global.WARDROBE_BY_ID || {};
 var names = [w.head, w.top, w.pants, w.skates].map(function (id) {
 return id && byId[id] ? byId[id].name : "";
@@ -3033,8 +3039,9 @@ themesEl.innerHTML = themes.map(function (t) {
 var active = sum.fullTheme && sum.fullTheme.id === t.id;
 var cls = "shop-theme-pill tier-" + t.tier + (active ? " is-active" : "");
 var style = "--pill-bg:" + t.bgTint + ";--pill-accent:" + t.accentHex;
+var icoHtml = t.icon ? '<img class="theme-ico" src="' + t.icon + '" alt="" width="18" height="18">' : "";
 return '<button type="button" class="' + cls + '" data-theme="' + t.id + '" style="' + style + '" aria-pressed="' + String(!!active) + '">' +
-'<span>' + t.emoji + '</span><span>' + escapeHtml(t.shortName) + '</span></button>';
+icoHtml + '<span>' + escapeHtml(t.shortName) + '</span></button>';
 }).join("");
 }
 $$("#shopCategories button").forEach(function (button) {
@@ -3048,7 +3055,7 @@ var owned = wardrobeOwned(item.id);
 var selected = shopDraft[item.slot] === item.id;
 var savedHere = saved[item.slot] === item.id;
 var statusText = selected
-? (owned ? (savedHere ? "✓ 穿着中" : "✓ 试穿中") : ("试穿 · " + item.price + "币"))
+? (owned ? (savedHere ? "穿着中" : "试穿中") : ("试穿 · " + item.price + "币"))
 : (owned ? "已拥有" : (item.price + " 币"));
 var th = themeById[item.theme] || {};
 var style = "--card-tint:" + (th.bgTint || "#f4f7fc") + ";--card-accent:" + (th.accentHex || "#2b8dff");
@@ -3070,7 +3077,9 @@ tag.textContent = "2D模式 · 开3D享完整试穿";
 } else if (sum.fullTheme) {
 tag.hidden = false;
 tag.style.setProperty("--tag-accent", sum.fullTheme.accentHex || "#1e293b");
-tag.textContent = sum.fullTheme.emoji + " " + sum.fullTheme.name + (sum.bundleDiscount > 0 ? (" · 套装省" + sum.bundleDiscount) : " 套装");
+var tagIco = sum.fullTheme.icon ? '<img class="tag-ico" src="' + sum.fullTheme.icon + '" alt="" width="15" height="15">' : "";
+var tagLabel = sum.fullTheme.name + (sum.bundleDiscount > 0 ? (" · 套装省" + sum.bundleDiscount) : " 套装");
+tag.innerHTML = tagIco + '<span>' + escapeHtml(tagLabel) + '</span>';
 } else if (sum.count > 0) {
 tag.hidden = false;
 tag.style.setProperty("--tag-accent", sum.hasShine ? "#7c4dff" : "#1e293b");

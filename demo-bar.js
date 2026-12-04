@@ -157,12 +157,13 @@
     var style = document.createElement("style");
     style.textContent = [
       "#br-demo-wrap{position:fixed;left:10px;bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:9999;font-family:-apple-system,BlinkMacSystemFont,'PingFang SC',sans-serif;user-select:none;-webkit-user-select:none;}",
-      "#br-demo-toggle{background:rgba(15,23,42,.82);color:#fff;border:1px solid rgba(255,255,255,.25);border-radius:999px;padding:7px 12px;font-size:12px;font-weight:700;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);box-shadow:0 4px 14px rgba(0,0,0,.28);cursor:pointer;}",
-      "#br-demo-panel{display:none;margin-bottom:8px;width:214px;background:rgba(15,23,42,.92);color:#fff;border:1px solid rgba(255,255,255,.2);border-radius:14px;padding:10px;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);box-shadow:0 10px 28px rgba(0,0,0,.38);}",
+      "#br-demo-toggle{display:inline-flex;align-items:center;gap:5px;background:rgba(15,23,42,.82);color:#fff;border:1px solid rgba(255,255,255,.25);border-radius:999px;padding:7px 12px;font-size:12px;font-weight:700;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);box-shadow:0 4px 14px rgba(0,0,0,.28);cursor:pointer;}",
+      "#br-demo-panel{display:none;margin-bottom:8px;width:222px;background:rgba(15,23,42,.92);color:#fff;border:1px solid rgba(255,255,255,.2);border-radius:14px;padding:10px;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);box-shadow:0 10px 28px rgba(0,0,0,.38);}",
       "#br-demo-wrap.open #br-demo-panel{display:block;}",
       ".br-demo-title{font-size:11px;color:#93c5fd;font-weight:700;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;}",
       ".br-demo-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px;}",
-      ".br-demo-btn{background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.18);border-radius:8px;padding:7px 6px;font-size:11px;font-weight:600;cursor:pointer;text-align:center;}",
+      ".br-demo-btn{display:inline-flex;align-items:center;justify-content:center;gap:5px;background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.18);border-radius:8px;padding:7px 6px;font-size:11px;font-weight:600;cursor:pointer;text-align:center;}",
+      ".br-demo-ico{width:15px;height:15px;display:block;flex:none;}",
       ".br-demo-btn:active{transform:scale(.96);}",
       ".br-demo-btn.full{grid-column:1/-1;}",
       ".br-demo-btn.gold{background:#7c4dff;border-color:transparent;}",
@@ -170,26 +171,30 @@
     ].join("");
     document.head.appendChild(style);
 
+    function ico(path) {
+      return '<img class="br-demo-ico" src="' + path + '" alt="" width="15" height="15">';
+    }
+
     var wrap = document.createElement("div");
     wrap.id = "br-demo-wrap";
     wrap.innerHTML = [
       '<div id="br-demo-panel">',
       '  <div class="br-demo-title"><span>体验试玩工具（全解锁+无限币）</span><span style="opacity:.7">v7.2</span></div>',
       '  <div class="br-demo-grid">',
-      '    <button class="br-demo-btn gold full" data-act="unicorn">🦄 满装·星糖独角兽</button>',
-      '    <button class="br-demo-btn" data-act="dino">🦖 暴龙崽崽</button>',
-      '    <button class="br-demo-btn" data-act="capybara">🦫 卡皮巴拉</button>',
-      '    <button class="br-demo-btn" data-act="panda">🐼 滚滚熊猫</button>',
-      '    <button class="br-demo-btn" data-act="bunny">🐰 草莓甜兔</button>',
-      '    <button class="br-demo-btn" data-act="shark">🦈 深海鲨鲨</button>',
-      '    <button class="br-demo-btn" data-act="street">🛹 晴空街头</button>',
-      '    <button class="br-demo-btn" data-act="none">🔄 卸下装备</button>',
-      '    <button class="br-demo-btn" data-act="coins">🪙 补满金币</button>',
-      '    <button class="br-demo-btn full" data-act="reset1">🏁 重置回第 1 关（保留穿搭）</button>',
-      '    <button class="br-demo-btn full ' + (mockEnabled ? 'on' : '') + '" data-act="mock">🏆 模拟 100 人全网榜：' + (mockEnabled ? '已开' : '已关') + '</button>',
+      '    <button class="br-demo-btn gold full" data-act="unicorn">' + ico("assets/icons/theme-unicorn.svg") + '<span>满装·星糖独角兽</span></button>',
+      '    <button class="br-demo-btn" data-act="dino">' + ico("assets/icons/theme-dino.svg") + '<span>暴龙崽崽</span></button>',
+      '    <button class="br-demo-btn" data-act="capybara">' + ico("assets/icons/theme-capybara.svg") + '<span>卡皮巴拉</span></button>',
+      '    <button class="br-demo-btn" data-act="panda">' + ico("assets/icons/theme-panda.svg") + '<span>滚滚熊猫</span></button>',
+      '    <button class="br-demo-btn" data-act="bunny">' + ico("assets/icons/theme-bunny.svg") + '<span>草莓甜兔</span></button>',
+      '    <button class="br-demo-btn" data-act="shark">' + ico("assets/icons/theme-shark.svg") + '<span>深海鲨鲨</span></button>',
+      '    <button class="br-demo-btn" data-act="street">' + ico("assets/icons/theme-street.svg") + '<span>晴空街头</span></button>',
+      '    <button class="br-demo-btn" data-act="none">' + ico("icons/demo-reset.svg") + '<span>卸下装备</span></button>',
+      '    <button class="br-demo-btn" data-act="coins">' + ico("icons/demo-coin.svg") + '<span>补满金币</span></button>',
+      '    <button class="br-demo-btn full" data-act="reset1">' + ico("icons/demo-flag.svg") + '<span>重置回第 1 关（保留穿搭）</span></button>',
+      '    <button class="br-demo-btn full ' + (mockEnabled ? 'on' : '') + '" data-act="mock">' + ico("icons/demo-trophy.svg") + '<span>模拟 100 人全网榜：' + (mockEnabled ? '已开' : '已关') + '</span></button>',
       '  </div>',
       '</div>',
-      '<button id="br-demo-toggle" type="button">🛠 体验工具</button>'
+      '<button id="br-demo-toggle" type="button">' + ico("icons/demo-tools.svg") + '<span>体验工具</span></button>'
     ].join("");
     document.body.appendChild(wrap);
 
@@ -213,7 +218,7 @@
         localStorage.setItem(MOCK_FLAG_KEY, mockEnabled ? "1" : "0");
         applyMockHook();
         btn.classList.toggle("on", mockEnabled);
-        btn.textContent = "🏆 模拟 100 人全网榜：" + (mockEnabled ? "已开" : "已关");
+        btn.innerHTML = ico("icons/demo-trophy.svg") + '<span>模拟 100 人全网榜：' + (mockEnabled ? "已开" : "已关") + '</span>';
       }
     });
 
