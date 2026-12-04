@@ -159,31 +159,76 @@ var tex = new THREE.CanvasTexture(c);
 tex.encoding = THREE.sRGBEncoding;
 scene.background = tex;
 }
-var skyMix = -1;
-var day = [0x1a75ff, 0x4ac8ff, 0xe8f8ff, 0xdbf2ff].map(function (v) { return new THREE.Color(v); });
-var dusk = [0x231a68, 0xa83e9b, 0xffbc8a, 0xf2c6d8].map(function (v) { return new THREE.Color(v); });
+var skyMix = -1, skyStage = -1;
+var day = [0x2b95ff, 0x7bd3ff, 0xedf9ff, 0xdbf3ff].map(function (v) { return new THREE.Color(v); });
+var dusk = [0xff9558, 0xffc68c, 0xfff3de, 0xffe5c2].map(function (v) { return new THREE.Color(v); });
 var tint = new THREE.Color(), keyLight, cyanLight, pinkLight;
-var edgeLights, gateTrim, finishTrim;
+var edgeLights, gateTrim, finishTrim, sideGroundMat;
+var stageSkyColors = null;
+function getStageSkyColors() {
+if (!stageSkyColors) {
+var pals = (ArcadeLights && ArcadeLights.palettes) || null;
+if (pals) {
+stageSkyColors = pals.map(function (p) {
+return p.sky.map(function (v) { return new THREE.Color(v); });
+});
+} else {
+stageSkyColors = [day, dusk, dusk, dusk];
+}
+}
+return stageSkyColors;
+}
 function updateAtmosphere(G, now) {
 var mix = ArcadeLights.mixFor(G, now);
+var stageIdx = ArcadeLights.stageFor ? ArcadeLights.stageFor(G) : 0;
 ArcadeLights.dusk.value = mix;
-if (skyMix === mix) return;
+if (ArcadeLights.stage) ArcadeLights.stage.value = stageIdx;
+if (PrototypeCity && PrototypeCity.setStage) PrototypeCity.setStage(stageIdx);
+if (skyMix === mix && skyStage === stageIdx) return;
 skyMix = mix;
+skyStage = stageIdx;
+var skies = getStageSkyColors();
+var baseSky = skies[stageIdx] || skies[0];
+var nextSky = skies[Math.min(skies.length - 1, stageIdx + 1)] || baseSky;
+var segueT = (stageIdx === 0 && mix > 0 && mix < 0.34) ? Math.min(1, mix / 0.34) : 0;
 var context = scene.background.image.getContext("2d");
 var gradient = context.createLinearGradient(0, 0, 0, 256);
-[0, .55, 1].forEach(function (stop, i) {
-gradient.addColorStop(stop, "#" + tint.copy(day[i]).lerp(dusk[i], mix).getHexString());
+[0, 0.55, 1].forEach(function (stop, i) {
+gradient.addColorStop(stop, "#" + tint.copy(baseSky[i]).lerp(nextSky[i], segueT).getHexString());
 });
 context.fillStyle = gradient;
 context.fillRect(0, 0, 8, 256);
 scene.background.needsUpdate = true;
-scene.fog.color.copy(day[3]).lerp(dusk[3], mix);
+scene.fog.color.copy(baseSky[3]).lerp(nextSky[3], segueT);
+var pal = ArcadeLights.palettes && ArcadeLights.palettes[stageIdx];
+if (pal) {
+if (sideGroundMat) sideGroundMat.color.setHex(pal.ground);
+if (edgeLights && edgeLights.setColorAt) {
+edgeLights.setColorAt(0, new THREE.Color(pal.edges[0]));
+edgeLights.setColorAt(1, new THREE.Color(pal.edges[1]));
+if (edgeLights.instanceColor) edgeLights.instanceColor.needsUpdate = true;
+}
+}
 keyLight = keyLight || scene.getObjectByName("Arcade key");
 cyanLight = cyanLight || scene.getObjectByName("Arcade cyan");
 pinkLight = pinkLight || scene.getObjectByName("Arcade pink");
-keyLight.color.setRGB(1, 1-.10*mix, 1-.19*mix);
-cyanLight.intensity = .45+.12*mix;
-pinkLight.intensity = .4+.17*mix;
+if (stageIdx === 0) {
+keyLight.color.setRGB(1, 0.99, 0.98);
+cyanLight.intensity = 0.48;
+pinkLight.intensity = 0.28;
+} else if (stageIdx === 1) {
+keyLight.color.setRGB(1, 0.95, 0.88);
+cyanLight.intensity = 0.42;
+pinkLight.intensity = 0.36;
+} else if (stageIdx === 2) {
+keyLight.color.setRGB(0.99, 0.92, 0.95);
+cyanLight.intensity = 0.46;
+pinkLight.intensity = 0.38;
+} else {
+keyLight.color.setRGB(0.94, 0.96, 1.0);
+cyanLight.intensity = 0.54;
+pinkLight.intensity = 0.26;
+}
 }
 function buildShadowTexture() {
 var c = global.document.createElement("canvas");
@@ -236,19 +281,19 @@ var floor = new THREE.Mesh(new THREE.PlaneGeometry(6.6, 120), roadMaterial);
 floor.rotation.x = -Math.PI / 2;
 floor.position.set(0, -0.03, -35);
 scene.add(floor);
-mirroredPair(scene, new THREE.PlaneGeometry(60, 140),
-new THREE.MeshBasicMaterial({color: 0x1f4058}), 33, -.07, -35, true);
+sideGroundMat = new THREE.MeshBasicMaterial({ color: 0xb7dcf4 });
+mirroredPair(scene, new THREE.PlaneGeometry(60, 140), sideGroundMat, 33, -.07, -35, true);
 edgeLights = mirroredPair(scene, new THREE.BoxGeometry(.08, .08, 120),
-new THREE.MeshBasicMaterial({color: 0xffffff}), 3.11, .06, -35, false, [0x5fe3ff, 0xff6ec7]);
-mirroredPair(scene, new THREE.PlaneGeometry(.5, 120),
-new THREE.MeshBasicMaterial({color: 0xeafaff, transparent: true, opacity: .035,
-depthWrite: false, blending: THREE.AdditiveBlending}), 2.2, .004, -35, true);
-mirroredPair(scene, new THREE.BoxGeometry(.03, .012, 120),
-new THREE.MeshBasicMaterial({color: 0xbff3ff, transparent: true, opacity: .34}), .90, .01, -35, false);
+new THREE.MeshBasicMaterial({ color: 0xffffff }), 3.11, .06, -35, false, [0x58ceff, 0x58ceff]);
+mirroredPair(scene, new THREE.PlaneGeometry(.46, 120),
+new THREE.MeshBasicMaterial({
+color: 0xffffff, transparent: true, opacity: .05,
+depthWrite: false, blending: THREE.AdditiveBlending
+}), 2.2, .004, -35, true);
 trackScroller = new THREE.Group();
 scene.add(trackScroller);
-var lineMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.2 });
-var lineMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1.68, 0.012, 0.025), lineMat, 28);
+var lineMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.24 });
+var lineMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1.68, 0.012, 0.032), lineMat, 28);
 var lineDummy = new THREE.Object3D();
 for (var i = 0; i < 28; i += 1) {
 lineDummy.position.set(0, 0.008, 3 - i * 2.6);
@@ -259,12 +304,12 @@ lineMesh.instanceMatrix.needsUpdate = true;
 lineMesh.frustumCulled = false;
 trackScroller.add(lineMesh);
 var zoneKeys = ["left", "center", "right"];
-var zoneColors = toon ? [0x1595ba,0x197f65,0x74214b] : [0x4199fa, 0x53e5ac, 0xe99d54];
+var zoneColors = [0x38bdf8, 0x34d399, 0xf59e0b];
 zoneKeys.forEach(function (zone, index) {
 var band = new THREE.Mesh(
 new THREE.PlaneGeometry(stage2 ? .86 : .54, 28),
 new THREE.MeshBasicMaterial({
-color: zoneColors[index], transparent: true, opacity: .14, depthWrite: false
+color: zoneColors[index], transparent: true, opacity: .08, depthWrite: false
 })
 );
 band.rotation.x = -Math.PI / 2;
@@ -272,16 +317,40 @@ band.position.set((index - 1) * (stage2 ? .94 : .59), .012, -10.5);
 scene.add(band);
 regionGuides.push({ zone: zone, band: band });
 });
+var hitRingTex = makeCanvasTexture(128, 128, function (g) {
+g.clearRect(0, 0, 128, 128);
+var glow = g.createRadialGradient(64, 64, 28, 64, 64, 62);
+glow.addColorStop(0, "rgba(255,255,255,0)");
+glow.addColorStop(0.55, "rgba(255,255,255,0.22)");
+glow.addColorStop(0.78, "rgba(255,255,255,0.92)");
+glow.addColorStop(0.88, "rgba(255,255,255,0.30)");
+glow.addColorStop(1, "rgba(255,255,255,0)");
+g.fillStyle = glow;
+g.fillRect(0, 0, 128, 128);
+g.beginPath();
+g.arc(64, 64, 49, 0, Math.PI * 2);
+g.lineWidth = 6;
+g.strokeStyle = "#ffffff";
+g.stroke();
+g.beginPath();
+g.arc(64, 64, 34, 0, Math.PI * 2);
+g.lineWidth = 3;
+g.strokeStyle = "rgba(255,255,255,0.72)";
+g.stroke();
+});
 hitRing = new THREE.Mesh(
-new THREE.RingGeometry(0.68, 0.78, 32),
-new THREE.MeshBasicMaterial({ color: 0x9deadf, transparent: true, opacity: 0.30, side: THREE.DoubleSide })
+new THREE.PlaneGeometry(1.88, 1.88),
+new THREE.MeshBasicMaterial({
+map: hitRingTex, color: 0x9deadf, transparent: true, opacity: 0.72,
+side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending
+})
 );
 hitRing.rotation.x = -Math.PI / 2;
-hitRing.position.set(0, 0.02, HIT_Z);
+hitRing.position.set(0, 0.022, HIT_Z);
 scene.add(hitRing);
 playerPad = new THREE.Mesh(
-new THREE.RingGeometry(0.93, 0.96, 48),
-new THREE.MeshBasicMaterial({ color: 0x82d2ff, transparent: true, opacity: 0.16, side: THREE.DoubleSide })
+new THREE.RingGeometry(0.90, 0.96, 48),
+new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.24, side: THREE.DoubleSide, depthWrite: false })
 );
 playerPad.rotation.x = -Math.PI / 2;
 playerPad.position.set(0, 0.016, PLAYER_Z);
@@ -651,8 +720,8 @@ geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
 speedLines = new THREE.Points(
 geo,
 new THREE.PointsMaterial({
-color: 0xbfd2e6,
-size: 0.055,
+color: 0xffffff,
+size: 0.068,
 transparent: true,
 opacity: 0.55,
 depthWrite: false,
@@ -679,8 +748,11 @@ if (neonGateGroup.position.z > 14) neonGateGroup.visible = false;
 function updateSpeedLines(G) {
 if (!speedLines) return;
 var active = G.screen === "game" && !(G.countdown > 0);
+var turbo = !!(boostOn || sprintOn);
 speedLines.visible = !lowQuality && active && !G.stumble;
-speedLines.material.opacity = THREE.MathUtils.clamp(.24 + (pace - 1) * 1.2, .15, .95);
+speedLines.material.color.setHex(turbo ? 0xffe48a : 0xeaf6ff);
+speedLines.material.size = turbo ? 0.095 : 0.062;
+speedLines.material.opacity = THREE.MathUtils.clamp((turbo ? 0.42 : 0.20) + (pace - 1) * 1.2, 0.15, 0.92);
 if (!active) return;
 var arr = speedLines.geometry.attributes.position.array;
 var travel = scrolled * 1.9;
@@ -1167,8 +1239,9 @@ jump: { glyph: "↑", label: "跳", color: "#ffc93c" },
 slide: { glyph: "↓", label: "滑", color: "#e8eef7" }
 };
 if (toon) {
-NOTE_STYLE.left.color="#00EAFF"; NOTE_STYLE.right.color="#FF2E93";
-NOTE_STYLE.jump.color="#FFE600"; NOTE_STYLE.pickup.color="#00FF7F";
+NOTE_STYLE.left.color = "#38BDF8"; NOTE_STYLE.right.color = "#FF9F43";
+NOTE_STYLE.jump.color = "#FFD43B"; NOTE_STYLE.pickup.color = "#34D399";
+NOTE_STYLE.slide.color = "#63B8FF";
 }
 function makeCanvasTexture(w, h, draw) {
 var canvas = global.document.createElement("canvas");
@@ -1286,29 +1359,14 @@ g.restore();
 }
 function buildSignTexture(text, color) {
 return makeCanvasTexture(128, 64, function (g) {
-roundRectPath(g, 3, 3, 122, 58, 12);
-g.fillStyle = "rgba(5, 9, 14, 0.9)";
+roundRectPath(g, 4, 4, 120, 56, 20);
+g.fillStyle = "rgba(255, 255, 255, 0.96)";
 g.fill();
-g.lineWidth = 3;
+g.lineWidth = 5;
 g.strokeStyle = color;
 g.stroke();
-g.beginPath();
-g.moveTo(12, 16);
-g.lineTo(12, 10);
-g.lineTo(20, 10);
-g.moveTo(108, 10);
-g.lineTo(116, 10);
-g.lineTo(116, 16);
-g.moveTo(12, 48);
-g.lineTo(12, 54);
-g.lineTo(20, 54);
-g.moveTo(108, 54);
-g.lineTo(116, 54);
-g.lineTo(116, 48);
-g.lineWidth = 2;
-g.stroke();
-g.fillStyle = color;
-g.font = "900 30px -apple-system, BlinkMacSystemFont, sans-serif";
+g.fillStyle = "#16243b";
+g.font = "900 32px -apple-system, BlinkMacSystemFont, sans-serif";
 g.textAlign = "center";
 g.textBaseline = "middle";
 g.fillText(text, 64, 34);
@@ -1383,44 +1441,63 @@ g.textBaseline = "middle";
 g.fillText("加速", cx, 106);
 });
 }
+var finishFallback = null;
+var finishSlot = null;
 function buildFinishGate() {
 var group = new THREE.Group();
-var white = new THREE.MeshBasicMaterial({ color: 0xe8eef7 });
-mirroredPair(group, new THREE.BoxGeometry(.24, 4.6, .24), white, 3.6, 2.3, 0, false);
-finishTrim = mirroredPair(group, new THREE.BoxGeometry(.1, 4.1, .1), white.clone(), 3.6, 2.1, .16, false, [0x3fa9ff, 0xff8a1f]);
+var fallback = new THREE.Group();
+var white = new THREE.MeshBasicMaterial({ color: 0xffffff });
+var yellow = new THREE.MeshBasicMaterial({ color: 0xffd43b });
+var warmGold = new THREE.MeshBasicMaterial({ color: 0xffb72b });
+mirroredPair(fallback, new THREE.CylinderGeometry(0.18, 0.22, 4.4, 14), white, 3.85, 2.2, 0, false);
+mirroredPair(fallback, new THREE.BoxGeometry(0.64, 0.42, 0.64), yellow, 3.85, 0.21, 0, false);
+mirroredPair(fallback, new THREE.BoxGeometry(0.46, 0.46, 0.46), yellow, 3.85, 4.25, 0, false);
+finishTrim = mirroredPair(fallback, new THREE.BoxGeometry(0.12, 3.8, 0.12), white.clone(), 3.85, 2.15, 0.20, false, [0xffd43b, 0xffd43b]);
 var banner = new THREE.Mesh(
-new THREE.PlaneGeometry(7.6, 1.15),
+new THREE.PlaneGeometry(7.8, 1.12),
 new THREE.MeshBasicMaterial({ map: buildFinishBannerTexture() })
 );
-banner.position.set(0, 4.65, 0.03);
-group.add(banner);
+banner.position.set(0, 4.45, 0.04);
+fallback.add(banner);
+var topArch = new THREE.Mesh(new THREE.BoxGeometry(8.1, 0.24, 0.34), white);
+topArch.position.set(0, 5.10, 0);
+fallback.add(topArch);
+var starTop = new THREE.Mesh(ToonV4.star("pickup", 5, 0.62, "#FFD43B"), warmGold);
+starTop.position.set(0, 5.55, 0.10);
+fallback.add(starTop);
+group.add(fallback);
+finishFallback = fallback;
+finishSlot = new THREE.Group();
+group.add(finishSlot);
 group.visible = false;
 scene.add(group);
 finishGate = group;
 }
 function buildFinishBannerTexture() {
 return makeCanvasTexture(512, 96, function (g) {
-g.fillStyle = "#0b1017";
+g.fillStyle = "#ffffff";
 g.fillRect(0, 0, 512, 96);
-function checker(y, h, offset) {
-for (var x = 0; x < 512; x += 16) {
-g.fillStyle = ((x / 16) + offset) % 2 === 0 ? "#f2f6fb" : "#171a1f";
-g.fillRect(x, y, 16, h);
+function checkerBlock(startX, width) {
+for (var y = 0; y < 96; y += 24) {
+for (var x = startX; x < startX + width; x += 24) {
+var even = (((x - startX) / 24) + (y / 24)) % 2 === 0;
+g.fillStyle = even ? "#2b3545" : "#ffffff";
+g.fillRect(x, y, 24, 24);
 }
 }
-checker(0, 12, 0);
-checker(12, 12, 1);
-checker(72, 12, 1);
-checker(84, 12, 0);
-g.fillStyle = "#3fa9ff";
-g.fillRect(0, 25, 512, 2);
-g.fillStyle = "#ff8a1f";
-g.fillRect(0, 69, 512, 2);
-g.fillStyle = "#f2f6fb";
-g.font = "900 34px -apple-system, BlinkMacSystemFont, sans-serif";
+}
+checkerBlock(0, 96);
+checkerBlock(416, 96);
+g.fillStyle = "#ffc933";
+g.fillRect(96, 8, 320, 80);
+g.lineWidth = 4;
+g.strokeStyle = "#ffffff";
+g.strokeRect(96, 8, 320, 80);
+g.fillStyle = "#ffffff";
+g.font = "900 44px -apple-system, BlinkMacSystemFont, sans-serif";
 g.textAlign = "center";
 g.textBaseline = "middle";
-g.fillText("F I N I S H", 256, 48);
+g.fillText("F I N I S H", 256, 50);
 });
 }
 function updateFinishGate(G) {
@@ -1505,25 +1582,33 @@ return { group: group, mesh: star, spin: true, shade: shade };
 }
 function buildMoonCollectible(colorHex) {
 var group = new THREE.Group();
-var color = new THREE.Color(colorHex);
 var fallback = new THREE.Group();
+var moonTex = makeCanvasTexture(128, 128, function (g) {
+g.clearRect(0, 0, 128, 128);
+function drawCrescent(ox, rOuter, rInner, fillStyle) {
+g.save();
+var tmp = global.document.createElement("canvas");
+tmp.width = 128; tmp.height = 128;
+var tg = tmp.getContext("2d");
+tg.beginPath();
+tg.arc(62, 64, rOuter, 0, Math.PI * 2);
+tg.fillStyle = fillStyle;
+tg.fill();
+tg.globalCompositeOperation = "destination-out";
+tg.beginPath();
+tg.arc(62 + ox, 54, rInner, 0, Math.PI * 2);
+tg.fill();
+g.drawImage(tmp, 0, 0);
+g.restore();
+}
+drawCrescent(24, 52, 42, "#FFFDF9");
+drawCrescent(25, 45, 38, "#6BC2FF");
+});
 var disc = new THREE.Mesh(
-new THREE.CircleGeometry(0.44, 32),
-new THREE.MeshBasicMaterial({ color: color })
+new THREE.PlaneGeometry(0.92, 0.92),
+new THREE.MeshBasicMaterial({ map: moonTex, transparent: true, side: THREE.DoubleSide, depthWrite: false })
 );
 fallback.add(disc);
-var cut = new THREE.Mesh(
-new THREE.CircleGeometry(0.395, 32),
-new THREE.MeshBasicMaterial({ color: 0x0a0f16 })
-);
-cut.position.set(0.19, 0, 0.03);
-fallback.add(cut);
-var spark = new THREE.Mesh(
-new THREE.CircleGeometry(0.045, 12),
-new THREE.MeshBasicMaterial({ color: 0xffffff })
-);
-spark.position.set(-0.26, 0.24, 0.05);
-fallback.add(spark);
 group.add(fallback);
 var slot = new THREE.Group();
 group.add(slot);
@@ -1587,24 +1672,59 @@ moonToken: null
 var boostTex = toon ? null : buildBoostTexture();
 var boostLabelTex = toon ? null : buildBoostLabelTexture();
 var glowTex = buildGlowTexture();
+var boostPadTex = makeCanvasTexture(128, 256, function (g) {
+g.clearRect(0, 0, 128, 256);
+roundRectPath(g, 10, 10, 108, 236, 22);
+var grad = g.createLinearGradient(0, 246, 0, 10);
+grad.addColorStop(0, "rgba(255, 168, 38, 0.92)");
+grad.addColorStop(0.5, "rgba(255, 212, 74, 0.96)");
+grad.addColorStop(1, "rgba(255, 148, 36, 0.92)");
+g.fillStyle = grad;
+g.fill();
+g.lineWidth = 6;
+g.strokeStyle = "#ffffff";
+g.stroke();
+g.strokeStyle = "#ffffff";
+g.lineWidth = 13;
+g.lineCap = "round";
+g.lineJoin = "round";
+[196, 134, 72].forEach(function (cy) {
+g.beginPath();
+g.moveTo(30, cy + 16);
+g.lineTo(64, cy - 18);
+g.lineTo(98, cy + 16);
+g.stroke();
+});
+});
 for (i = 0; i < 6; i += 1) {
 var bGroup = new THREE.Group();
 var halo = new THREE.Sprite(new THREE.SpriteMaterial({
 map: glowTex,
-color: 0xffc93c,
+color: 0xffd058,
 transparent: true,
-opacity: 0.5,
+opacity: 0.44,
 depthWrite: false,
 blending: THREE.AdditiveBlending
 }));
-halo.scale.set(2.4, 2.4, 1);
+halo.scale.set(2.1, 2.1, 1);
 halo.position.z = -0.08;
 bGroup.add(halo);
+var bPad = new THREE.Mesh(
+new THREE.PlaneGeometry(1.18, 1.95),
+new THREE.MeshBasicMaterial({ map: boostPadTex, transparent: true, opacity: 0.94, depthWrite: false, side: THREE.DoubleSide })
+);
+bPad.rotation.x = -Math.PI / 2;
+bPad.position.set(0, -1.35, 0.08);
+bGroup.add(bPad);
 var bSlot = new THREE.Group();
 bGroup.add(bSlot);
 if (toon) {
-var neonToken=ToonV4.boost();bSlot.add(neonToken);bGroup.visible=false;scene.add(bGroup);
-boostPool.push({group:bGroup,slot:bSlot,token:neonToken,halo:halo});continue;
+var neonToken = ToonV4.boost();
+bSlot.add(neonToken);
+bGroup.visible = false;
+scene.add(bGroup);
+boostPool.push({ group: bGroup, slot: bSlot, token: neonToken, fallback: neonToken, halo: halo, pad: bPad, isTripo: false });
+continue;
 }
 var boostFallback = new THREE.Sprite(new THREE.SpriteMaterial({
 map: boostTex,
@@ -1629,37 +1749,42 @@ slot: bSlot,
 token: null,
 fallback: boostFallback,
 halo: halo,
-label: boostLabel
+pad: bPad,
+label: boostLabel,
+isTripo: false
 });
 }
 function neonBar(high) {
-var y = high ? 1.56 : .54, x = .70;
-var tone = ToonV4.color(high ? "#FF2E63" : "#FFE600");
-var frame = ToonV4.color("#1D284B"), white = ToonV4.color("#FFFFFF");
+var y = high ? 1.56 : 0.54, x = 0.72;
+var mainTone = ToonV4.color(high ? "#FF7058" : "#FFD43B");
+var accentTone = ToonV4.color(high ? "#FFB3A3" : "#68C943");
+var postTone = ToonV4.color("#F4F8FD");
+var footTone = ToonV4.color(high ? "#FF7058" : "#68C943");
+var white = ToonV4.color("#FFFFFF");
 var parts = [];
-function piece(x, y, z, w, h, d, color) {
-parts.push([ToonV4.box(x, y, z, w, h, d), color]);
+function piece(px, py, pz, w, h, d, color) {
+parts.push([ToonV4.box(px, py, pz, w, h, d), color]);
 }
 [-x, x].forEach(function (side) {
-parts.push([new THREE.CylinderGeometry(.067,.084,y+.12,8).translate(side,y*.51,0),frame]);
-piece(side, .07, 0, .24, .14, .44, frame);
-piece(side,.09,.215,.16,.06,.01,tone);
-piece(side, y*.51, .105, .045, y*.78, .025, tone);
+parts.push([new THREE.CylinderGeometry(0.068, 0.078, y + 0.08, 12).translate(side, y * 0.5, 0), postTone]);
+parts.push([new THREE.CylinderGeometry(0.085, 0.085, 0.42, 10).rotateX(Math.PI / 2).translate(side, 0.08, 0), footTone]);
+parts.push([new THREE.SphereGeometry(0.086, 10, 8).translate(side, 0.08, 0.21), footTone]);
+parts.push([new THREE.SphereGeometry(0.086, 10, 8).translate(side, 0.08, -0.21), footTone]);
+parts.push([new THREE.SphereGeometry(0.092, 10, 8).translate(side, y, 0), accentTone]);
 });
-piece(0, y, 0, x*2, high ? .19 : .23, .30, tone);
-piece(0, y+.025, .152, x*1.90, .055, .024, white);
-piece(0, .023, .17, x*2+.18, .018, .065, tone);
-piece(0,y-.075,.152,x*2,.025,.008,frame);
-var geo=ToonV4.merge(parts),normal=geo.attributes.normal,col=geo.attributes.color;
-for(var k=0;k<normal.count;k++){
-var shade=normal.getY(k)>.65?1.15:normal.getY(k)<-.65?.45:Math.abs(normal.getX(k))>.6?.72:1;
-col.setXYZ(k,col.getX(k)*shade,col.getY(k)*shade,col.getZ(k)*shade);
+parts.push([new THREE.CylinderGeometry(high ? 0.10 : 0.115, high ? 0.10 : 0.115, x * 2, 14).rotateZ(Math.PI / 2).translate(0, y, 0), mainTone]);
+[-0.46, 0.46].forEach(function (sx) {
+parts.push([new THREE.CylinderGeometry(high ? 0.106 : 0.122, high ? 0.106 : 0.122, 0.24, 14).rotateZ(Math.PI / 2).translate(sx, y, 0), accentTone]);
+});
+piece(0, y + 0.03, 0.11, x * 1.68, 0.036, 0.022, white);
+if (!high) piece(0, 0.024, 0.16, x * 2 + 0.16, 0.018, 0.065, mainTone);
+var geo = ToonV4.merge(parts), normal = geo.attributes.normal, col = geo.attributes.color;
+for (var k = 0; k < normal.count; k++) {
+var shade = normal.getY(k) > 0.65 ? 1.12 : normal.getY(k) < -0.65 ? 0.68 : Math.abs(normal.getX(k)) > 0.6 ? 0.86 : 1;
+col.setXYZ(k, Math.min(1, col.getX(k) * shade), Math.min(1, col.getY(k) * shade), Math.min(1, col.getZ(k) * shade));
 }
-var mesh=new THREE.Mesh(geo,ToonV4.basic());
-var outline=new THREE.Mesh(new THREE.BoxGeometry(x*2+.024,(high?.19:.23)+.024,.317),
-new THREE.MeshBasicMaterial({color:0x16223b,side:THREE.BackSide}));
-outline.position.y=y;mesh.add(outline);
-mesh.name = high ? "Neon slide gate" : "Neon jump hurdle";
+var mesh = new THREE.Mesh(geo, ToonV4.basic());
+mesh.name = high ? "Cartoon slide gate" : "Cartoon jump hurdle";
 return mesh;
 }
 function neonRamp(dir) {
@@ -1707,39 +1832,39 @@ return mesh;
 }
 var jumpModel = neonBar(false), slideModel = neonBar(true);
 var rampLModel = neonRamp(-1), rampRModel = neonRamp(1);
-var jumpSign = buildSignTexture("↑", "#FFE600");
-var slideSign = buildSignTexture("↓", "#FF2E63");
-var rampLSign = buildSignTexture("↖", "#00F5B8");
-var rampRSign = buildSignTexture("↗", "#B366FF");
+var jumpSign = buildSignTexture("↑", "#F59E0B");
+var slideSign = buildSignTexture("↓", "#FF6B57");
+var rampLSign = buildSignTexture("↖", "#10B981");
+var rampRSign = buildSignTexture("↗", "#6366F1");
 var jumpGlowMat = new THREE.MeshBasicMaterial({
 map: glowTex,
-color: 0xffe600,
+color: 0xffd43b,
 transparent: true,
-opacity: 0.66,
+opacity: 0.42,
 depthWrite: false,
 blending: THREE.AdditiveBlending
 });
 var slideGlowMat = new THREE.MeshBasicMaterial({
 map: glowTex,
-color: 0xff2e63,
+color: 0xff7058,
 transparent: true,
-opacity: 0.62,
+opacity: 0.40,
 depthWrite: false,
 blending: THREE.AdditiveBlending
 });
 var rampLGlowMat = new THREE.MeshBasicMaterial({
 map: glowTex,
-color: 0x00f5b8,
+color: 0x34d399,
 transparent: true,
-opacity: 0.70,
+opacity: 0.46,
 depthWrite: false,
 blending: THREE.AdditiveBlending
 });
 var rampRGlowMat = new THREE.MeshBasicMaterial({
 map: glowTex,
-color: 0xb366ff,
+color: 0x818cf8,
 transparent: true,
-opacity: 0.70,
+opacity: 0.46,
 depthWrite: false,
 blending: THREE.AdditiveBlending
 });
@@ -1775,6 +1900,15 @@ var groundGlow = new THREE.Mesh(new THREE.PlaneGeometry(1.64, .85), jumpGlowMat)
 groundGlow.rotation.x = -Math.PI / 2;
 groundGlow.position.y = 0.026;
 group.add(groundGlow);
+var slideMoonWrap = new THREE.Group();
+slideMoonWrap.position.set(0, 0.62, 0.14);
+slideMoonWrap.visible = false;
+var slideMoonFall = buildMoonCollectible(NOTE_STYLE.slide.color);
+slideMoonFall.group.scale.setScalar(0.68);
+slideMoonWrap.add(slideMoonFall.group);
+var slideMoonSlot = new THREE.Group();
+slideMoonWrap.add(slideMoonSlot);
+group.add(slideMoonWrap);
 group.visible = false;
 scene.add(group);
 obstacles.push({
@@ -1785,6 +1919,10 @@ rampL: rl,
 rampR: rr,
 jSign: jSign,
 sSign: sSign,
+slideMoonWrap: slideMoonWrap,
+slideMoonSlot: slideMoonSlot,
+slideMoonFallback: slideMoonFall.group,
+slideMoonToken: null,
 rlSign: rlSign,
 rrSign: rrSign,
 groundGlow: groundGlow,
@@ -2006,19 +2144,22 @@ batch.setMatrixAt(batch.count++, star.mesh.matrixWorld);
 npcStarBatches.forEach(function (batch) { batch.instanceMatrix.needsUpdate = true; });
 }
 function loadGameplayProps() {
-loadPropTemplate("boostCore", -Math.PI / 2, 1.35, function (wrapper, size) {
+var boostKey = assets.boostBottle ? "boostBottle" : "boostCore";
+loadPropTemplate(boostKey, -Math.PI / 2, boostKey === "boostBottle" ? 1.18 : 1.35, function (wrapper, size) {
 var fit = Math.max(size.x, size.y) || 1;
-wrapper.scale.setScalar(1.15 / fit);
+wrapper.scale.setScalar((boostKey === "boostBottle" ? 1.15 : 1.15) / fit);
 boostPool.forEach(function (item) {
+if (item.fallback) item.fallback.visible = false;
 var token = wrapper.clone();
 item.slot.add(token);
 item.token = token;
-if (item.fallback) item.fallback.visible = false;
+item.isTripo = true;
 });
 });
-loadPropTemplate("moon", Math.PI / 2, 1.2, function (wrapper, size) {
+var moonKey = assets.moonPickup ? "moonPickup" : "moon";
+loadPropTemplate(moonKey, moonKey === "moonPickup" ? -Math.PI / 2 : Math.PI / 2, 1.16, function (wrapper, size) {
 var fit = Math.max(size.x, size.y) || 1;
-wrapper.scale.setScalar(0.98 / fit);
+wrapper.scale.setScalar(0.84 / fit);
 notePools.slide.forEach(function (item) {
 if (!item.moonSlot) return;
 var token = wrapper.clone();
@@ -2026,7 +2167,95 @@ item.moonSlot.add(token);
 item.moonToken = token;
 if (item.moonFallback) item.moonFallback.visible = false;
 });
+obstacles.forEach(function (item) {
+if (!item.slideMoonSlot) return;
+var token = wrapper.clone();
+token.scale.multiplyScalar(0.76);
+item.slideMoonSlot.add(token);
+item.slideMoonToken = token;
+if (item.slideMoonFallback) item.slideMoonFallback.visible = false;
 });
+});
+if (assets.starPickup && THREE.GLTFLoader) {
+try {
+new THREE.GLTFLoader().parse(base64ToArrayBuffer(assets.starPickup), "", function (gltf) {
+var root = gltf.scene;
+root.rotation.y = -Math.PI / 2;
+prepareProp(root, 1.16);
+root.updateMatrixWorld(true);
+var firstMesh = null;
+root.traverse(function (node) {
+if (!firstMesh && node.isMesh && node.geometry) firstMesh = node;
+});
+if (!firstMesh) return;
+var geo = firstMesh.geometry.clone();
+geo.applyMatrix4(firstMesh.matrixWorld);
+geo.computeBoundingBox();
+var box = geo.boundingBox;
+var size = box.getSize(new THREE.Vector3());
+var center = box.getCenter(new THREE.Vector3());
+var fit = Math.max(size.x, size.y, size.z) || 1;
+var sc = 0.56 / fit;
+geo.translate(-center.x, -center.y, -center.z);
+geo.scale(sc, sc, sc);
+var mat = firstMesh.material;
+["left", "right", "jump", "pickup"].forEach(function (act) {
+if (starBatches[act]) {
+if (starBatches[act].geometry) starBatches[act].geometry.dispose();
+starBatches[act].geometry = geo;
+starBatches[act].material = mat;
+}
+if (notePools[act]) {
+notePools[act].forEach(function (item) {
+if (item.mesh) {
+item.mesh.geometry = geo;
+item.mesh.material = mat;
+}
+});
+}
+});
+}, function () {});
+} catch (err) {}
+}
+if (assets.finishArch && finishSlot && THREE.GLTFLoader) {
+try {
+new THREE.GLTFLoader().parse(base64ToArrayBuffer(assets.finishArch), "", function (gltf) {
+var arch = gltf.scene;
+arch.rotation.y = -Math.PI / 2;
+prepareProp(arch, 1.14);
+arch.updateMatrixWorld(true);
+var box = new THREE.Box3().setFromObject(arch);
+var size = box.getSize(new THREE.Vector3());
+var center = box.getCenter(new THREE.Vector3());
+var innerLeft = -Infinity, innerRight = Infinity;
+var tmpV = new THREE.Vector3();
+arch.traverse(function (node) {
+if (!node.isMesh || !node.geometry || !node.geometry.attributes.position) return;
+var posAttr = node.geometry.attributes.position;
+for (var vi = 0; vi < posAttr.count; vi += 1) {
+tmpV.fromBufferAttribute(posAttr, vi).applyMatrix4(node.matrixWorld);
+var ny = tmpV.y - box.min.y;
+if (ny < size.y * 0.45) {
+var nx = tmpV.x - center.x;
+if (nx < 0 && nx > innerLeft) innerLeft = nx;
+if (nx > 0 && nx < innerRight) innerRight = nx;
+}
+}
+});
+var minInner = Math.min(-innerLeft, innerRight);
+var sx = (minInner > 0.05 && isFinite(minInner)) ? (3.58 / minInner) : (10.95 / (size.x || 1));
+var sy = 7.45 / (size.y || 1);
+var sz = sy;
+arch.position.set(-center.x, -box.min.y, -center.z);
+var archWrap = new THREE.Group();
+archWrap.add(arch);
+archWrap.scale.set(sx, sy, sz);
+archWrap.position.set(0, -0.05, 0);
+finishSlot.add(archWrap);
+if (finishFallback) finishFallback.visible = false;
+}, function () {});
+} catch (err) {}
+}
 loadPropTemplate("jumpHurdle", Math.PI / 2, 1.55, function (wrapper, size) {
 var s = 2.0 / (size.x || 1);
 var neonMat = new THREE.MeshBasicMaterial({
@@ -2425,13 +2654,23 @@ var color = dir < 0 ? 0x00f5b8 : 0xb366ff;
 spawnSparks(color, 1, dir * 0.52, PLAYER_Z - 0.35, lowQuality ? 6 : 14, 1.05);
 fovBurst = Math.max(fovBurst, 0.36);
 }
+var prevPlayerScreen = "";
 function updatePlayer(dt, G) {
 if (!player) return;
 var songT = visualSongTime(G);
-var targetX = (G.lean || 0) * 0.42;
-if (stage1 && stage1.dual) player.position.x = targetX * 1.5;
-else player.position.x += (targetX - player.position.x) * Math.min(1, dt * 9);
-if (G.pose && G.pose.rampX) player.position.x += G.pose.rampX;
+var inRun = G.screen === "game";
+var finishing = inRun && G.finishAt != null && !G.autoSegue;
+var enteredShowcase = G.screen !== prevPlayerScreen && (G.screen === "lobby" || G.screen === "shop" || G.screen === "levels");
+prevPlayerScreen = G.screen;
+var targetX = (inRun && !finishing) ? (G.lean || 0) * 0.42 : 0;
+if (!inRun && (G.screen === "shop" || enteredShowcase)) {
+player.position.x = 0;
+} else if (stage1 && stage1.dual && inRun && !finishing) {
+player.position.x = targetX * 1.5;
+} else {
+player.position.x += (targetX - player.position.x) * Math.min(1, dt * 10);
+}
+if (inRun && !finishing && G.pose && G.pose.rampX) player.position.x += G.pose.rampX;
 var baseYaw = 0;
 var introSpin = 0;
 var introHop = 0;
@@ -2492,17 +2731,23 @@ var tangent=Math.atan2(-vx,-vz);
 baseYaw=arc<.48?Math.PI+.28*Math.sin(arc*2*Math.PI):tangent*(1-smoothstep((arc-.83)/.17));
 }
 if (G.screen === "result" || (G.finishAt != null && !G.autoSegue)) baseYaw = Math.PI;
-var targetYaw = baseYaw + introSpin + (G.lean || 0) * 0.08;
-if (turnAge >= 0 || G.screen === "shop") player.rotation.y = targetYaw;
+var leanYaw = (inRun && !finishing) ? (G.lean || 0) * 0.08 : 0;
+var targetYaw = baseYaw + introSpin + leanYaw;
+if (turnAge >= 0 || G.screen === "shop" || enteredShowcase) player.rotation.y = targetYaw;
 else player.rotation.y += (targetYaw - player.rotation.y) * Math.min(1, dt * 9);
-var tripAge = G.stumble ? songT - G.stumble.start : Infinity;
-var stop = G.stumble ? smoothstep(tripAge / .09) * (1 - smoothstep((tripAge - .28) / .48)) : 0;
-var wobble = G.stumble ? Math.sin(tripAge * 15) * stop : 0;
-player.position.z = PLAYER_Z + stop * (stage2 ? .58 : .45) + ((G.pose && G.pose.surge) || 0);
-if(turnAge>=0){player.position.x=.56*Math.sin(arc*2*Math.PI);player.position.z+=1.02*Math.sin(arc*Math.PI);}
-player.rotation.z = (toon ? -.18*(G.bodyLean || 0) :
--(G.lean || 0)*(stage1 && stage1.dual ? .22 : updateSkater ? .035 : .10)) + wobble*.14 - ((G.pose && G.pose.bank) || 0) * .48;
+var tripAge = (inRun && G.stumble) ? songT - G.stumble.start : Infinity;
+var stop = (inRun && G.stumble) ? smoothstep(tripAge / .09) * (1 - smoothstep((tripAge - .28) / .48)) : 0;
+var wobble = (inRun && G.stumble) ? Math.sin(tripAge * 15) * stop : 0;
+player.position.z = PLAYER_Z + (inRun ? stop * (stage2 ? .58 : .45) + ((!finishing && G.pose && G.pose.surge) || 0) : 0);
+if (turnAge >= 0) { player.position.x = .56 * Math.sin(arc * 2 * Math.PI); player.position.z += 1.02 * Math.sin(arc * Math.PI); }
+if (!inRun || finishing) {
+if (G.screen === "shop" || enteredShowcase) player.rotation.z = 0;
+else player.rotation.z += (0 - player.rotation.z) * Math.min(1, dt * 12);
+} else {
+player.rotation.z = (toon ? -.18 * (G.bodyLean || 0) :
+-(G.lean || 0) * (stage1 && stage1.dual ? .22 : updateSkater ? .035 : .10)) + wobble * .14 - ((G.pose && G.pose.bank) || 0) * .48;
 player.rotation.y += stop * (0.18 + wobble * .10) * Math.min(1, dt * 8);
+}
 var jump = 0;
 var squash = 1;
 if (G.actionAnim && (G.actionAnim.type === "jump" || G.actionAnim.type === "rampLeft" || G.actionAnim.type === "rampRight")) {
@@ -2518,8 +2763,10 @@ jump = 0.95 + Math.sin(songT * 8) * .055;
 } else if (G.activeHold && G.activeHold.action === "slide") {
 squash = 0.46;
 }
-var rampPitch = (G.pose && G.pose.pitch) || 0;
-player.rotation.x += ((flying ? -.08 : rampPitch - stop * .22) - player.rotation.x) * Math.min(1, dt * 14);
+var rampPitch = (inRun && !finishing && G.pose && G.pose.pitch) || 0;
+var targetPitch = (inRun && !finishing) ? (flying ? -.08 : rampPitch - stop * .22) : 0;
+if (G.screen === "shop" || enteredShowcase) player.rotation.x = 0;
+else player.rotation.x += (targetPitch - player.rotation.x) * Math.min(1, dt * 14);
 var deathSlow = !!(G.screen === "game" && G.dead && G.deathReview && !G.deathReview.frozen);
 if (G.screen !== "game" || (!G.running && !deathSlow)) {
 airHeight = 0;
@@ -2580,14 +2827,20 @@ playerShadow.position.z = player.position.z;
 playerShadow.scale.setScalar(1 - Math.min(0.35, airHeight * 0.45));
 }
 var npcYaw = stage2 ? baseYaw : (G.screen === "lobby" ? Math.PI : 0);
-var raceLead = G.raceLead || 0;
-npcs.forEach(function (npc,i) {
+var raceLead = (G.screen === "game") ? (G.raceLead || 0) : 0;
+npcs.forEach(function (npc, i) {
 var lead = (npc.baseLead || 0.3) - raceLead;
 var targetZ = PLAYER_Z - lead * 15;
 targetZ = Math.max(-8, Math.min(stage2 ? .05 : 4.3, targetZ));
-var rival=G.race && G.race.rivals[i];
-if(rival && G.screen==="game")targetZ=Math.max(-8,Math.min(5,PLAYER_Z+G.race.s-rival.s));
+var rival = G.race && G.race.rivals[i];
+if (rival && G.screen === "game") targetZ = Math.max(-8, Math.min(5, PLAYER_Z + G.race.s - rival.s));
+if (enteredShowcase) {
+npc.group.position.z = targetZ;
+npc.group.position.x = npc.baseX;
+npc.group.rotation.y = npcYaw;
+} else {
 npc.group.position.z += (targetZ - npc.group.position.z) * Math.min(1, dt * 2.4);
+}
 var phase = npc.phase + (G.songTime || clockTime) * 8.6;
 var skating = G.screen === "game" && G.running;
 var bpm = (G.level && G.level.bpm) || 142;
@@ -2695,20 +2948,33 @@ var boostItem = boostPool[boostIndex];
 boostIndex += 1;
 if (!boostItem) continue;
 boostItem.group.visible = true;
-boostItem.group.position.set(LANE_X[note.lane], 1.85 + Math.sin(now * 3) * 0.06, z);
-var bs = dt < 0 ? 0.9 : 1.18;
+var boostY = 1.42 + Math.sin(now * 3.2) * 0.08;
+boostItem.group.position.set(LANE_X[note.lane], boostY, z);
+var bs = dt < 0 ? 0.92 : 1.14;
 boostItem.group.scale.setScalar(bs);
+if (boostItem.pad) {
+boostItem.pad.position.y = (0.028 - boostY) / bs;
+boostItem.pad.scale.setScalar(1 / bs);
+boostItem.pad.material.opacity = 0.84 + 0.14 * Math.sin(now * 6);
+}
 if (boostItem.token) {
-if(toon) {
-boostItem.token.userData.time.value=now;
-boostItem.halo.visible=!lowQuality && dt<.65;
-} else boostItem.token.rotation.z = now * 1.15;
+if (boostItem.isTripo) {
+boostItem.token.rotation.y = Math.sin(now * 2.1) * 0.34;
+boostItem.token.rotation.z = Math.sin(now * 3.2) * 0.08;
+boostItem.halo.visible = !lowQuality && dt < 0.72;
+} else if (toon && boostItem.token.userData && boostItem.token.userData.time) {
+boostItem.token.userData.time.value = now;
+boostItem.token.rotation.y = Math.sin(now * 2.0) * 0.28;
+boostItem.halo.visible = !lowQuality && dt < 0.72;
+} else {
+boostItem.token.rotation.z = now * 1.15;
 boostItem.token.rotation.y = Math.sin(now * 1.6) * 0.16;
 }
-if (boostItem.halo) {
-boostItem.halo.material.opacity = 0.4 + 0.16 * Math.sin(now * 5);
 }
-if (boostItem.fallback) boostItem.fallback.visible = !boostItem.token;
+if (boostItem.halo) {
+boostItem.halo.material.opacity = 0.34 + 0.14 * Math.sin(now * 5);
+}
+if (boostItem.fallback) boostItem.fallback.visible = !boostItem.isTripo && (!boostItem.token || boostItem.token === boostItem.fallback);
 continue;
 }
 if (note.type === "obstacle") {
@@ -2731,6 +2997,19 @@ obstacle.jSign.visible = isJump && !collided;
 obstacle.sSign.visible = isSlide && !collided;
 obstacle.rlSign.visible = isRampL && !collided && !note.hit;
 obstacle.rrSign.visible = isRampR && !collided && !note.hit;
+if (obstacle.slideMoonWrap) {
+var moonShow = isSlide && !collided && (!note.hit || (note.clearedAt != null && now - clearStart < 0.14));
+obstacle.slideMoonWrap.visible = moonShow;
+if (moonShow) {
+var mClear = (note.hit && note.clearedAt != null) ? Math.max(0, Math.min(1, (now - clearStart) / 0.14)) : 0;
+obstacle.slideMoonWrap.position.y = 0.62 + Math.sin(now * 3.4 + (note.id || 0)) * 0.05 + mClear * 0.42;
+obstacle.slideMoonWrap.scale.setScalar(Math.max(0.01, (1 + 0.35 * Math.sin(mClear * Math.PI)) * (1 - mClear)));
+if (obstacle.slideMoonToken) {
+obstacle.slideMoonToken.rotation.y = Math.sin(now * 2.1 + (note.id || 0)) * 0.38;
+obstacle.slideMoonToken.rotation.z = Math.sin(now * 1.4 + (note.id || 0)) * 0.08;
+}
+}
+}
 if (obstacle.jumpNeon) {
 obstacle.jumpNeon.visible = isJump;
 obstacle.jumpNeon.material.opacity = 0.72 + 0.22 * Math.sin(now * 7);
@@ -3132,7 +3411,7 @@ spawnSparks(col, 1, Math.cos(ang) * rad, PLAYER_Z + Math.sin(ang) * rad, anyShin
 }
 }
 }
-if (updateTrails && !lowQuality) updateTrails(player,G.running && !G.paused && !G.dead,Math.max(0,Math.min(1,(pace-1)/.30)),skateContacts,turnAge);
+if (updateTrails && !lowQuality) updateTrails(player,G.running && !G.paused && !G.dead,Math.max(0,Math.min(1,(pace-1)/.30)),skateContacts,turnAge,!!(boostOn || sprintOn));
 updateNotes(G);
 if (fovBurst > 0) fovBurst = Math.max(0, fovBurst - dt);
 var targetFov = inShop ? 42 : ((stage2 && (G.screen === "lobby" || G.screen === "levels") ? 50 : 53) + Math.min(8,26.67*Math.max(0,pace-1))+(G.activeHold?(G.activeHold.action==="jump"?3:6):0)+2*(fovBurst/.42)+10*rushCameraMix);
@@ -3162,8 +3441,8 @@ break;
 }
 }
 regionGuides.forEach(function (guide) {
-var opacity = G.tutorialZone === guide.zone && G.screen === "game" ? .39 : .16;
-if (stage2) opacity = inputZone === guide.zone ? .72 : G.tutorialZone === guide.zone ? .42 : .27;
+var opacity = G.tutorialZone === guide.zone && G.screen === "game" ? .26 : .07;
+if (stage2) opacity = inputZone === guide.zone ? .38 : G.tutorialZone === guide.zone ? .26 : .08;
 guide.band.material.opacity += (opacity - guide.band.material.opacity) * Math.min(1, dt * 10);
 });
 updateAtmosphere(G, now);

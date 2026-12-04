@@ -53,7 +53,7 @@
       var lc = document.getElementById("lobbyCoins");
       var sc = document.getElementById("shopCoins");
       if (lc) lc.textContent = String(window.Platform.state.coins);
-      if (sc) sc.textContent = String(window.Platform.state.coins);
+      if (sc) sc.textContent = Number(window.Platform.state.coins || 0).toLocaleString("en-US") + " 金币";
     }
   }
 
@@ -179,7 +179,7 @@
     wrap.id = "br-demo-wrap";
     wrap.innerHTML = [
       '<div id="br-demo-panel">',
-      '  <div class="br-demo-title"><span>体验试玩工具（全解锁+无限币）</span><span style="opacity:.7">v7.2</span></div>',
+      '  <div class="br-demo-title"><span>体验试玩工具（全解锁+无限币）</span><span style="opacity:.7">v7.3</span></div>',
       '  <div class="br-demo-grid">',
       '    <button class="br-demo-btn gold full" data-act="unicorn">' + ico("assets/icons/theme-unicorn.svg") + '<span>满装·星糖独角兽</span></button>',
       '    <button class="br-demo-btn" data-act="dino">' + ico("assets/icons/theme-dino.svg") + '<span>暴龙崽崽</span></button>',

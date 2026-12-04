@@ -12,7 +12,7 @@ var gestures = stage2 && stage1.gesture;
 var dual = gestures && stage1.dual;
 var toon = dual && stage1.toonV4;
 var fingers = Object.create(null);
-var shopSlot = "head";
+var shopSlot = "set";
 var shopDraft = { head: "", top: "", pants: "", skates: "" };
 var shopBusy = false;
 var shopView = "front";
@@ -69,7 +69,7 @@ boost: ["加速星核", "滑过即可拾取"]
 if (toon) {
 LESSONS.left = ["← 左滑 · 接青星", "左尖对齐感应线时划一下"];
 LESSONS.right = ["→ 右滑 · 接品红星", "右尖对齐感应线时划一下"];
-LESSONS.boost = ["霓虹加速环", "滑过双箭头即可加速"];
+LESSONS.boost = ["飞翼能量瓶", "滑过加速垫即可极速冲刺"];
 }
 var PERFECT = 0.065;
 var GREAT = 0.145;
@@ -1880,12 +1880,12 @@ var recovery = other.type === "hold" && other.action === "jump" ? .48 : lateWind
 return contact + (other.duration || 0) + recovery < G.songTime ||
 contact - earliest >= G.songTime + .92 + .7;
 });
-if (safeCut && G.chart.duration - G.songTime >= 1.62) triggerRushCutin("boost", "OVERDRIVE", "极速前冲");
+if (safeCut && G.chart.duration - G.songTime >= 1.62) triggerRushCutin("boost", "TURBO", "飞翼极速冲刺");
 if (G.sprintActive) {
 G.sprintUntil = Math.max(G.sprintUntil, G.songTime + 2.6);
 return;
 }
-startSprint(0, "加速包");
+startSprint(0, "极速冲刺");
 G.sprintDuration = 2.6;
 G.sprintUntil = G.songTime + 2.6;
 }
@@ -2524,7 +2524,7 @@ top: saved.top || "",
 pants: saved.pants || "",
 skates: saved.skates || ""
 };
-shopSlot = "head";
+shopSlot = "set";
 shopView = "front";
 shopPointers = Object.create(null);
 shopPinchDist = 0;
@@ -2538,6 +2538,14 @@ shopPinchDist = 0;
 shopPinchPair = "";
 }
 G.screen = name;
+if (name === "lobby" || name === "shop") {
+G.lean = 0;
+G.bodyLean = 0;
+G.stumble = null;
+G.pose = null;
+G.finishAt = null;
+if (name === "lobby") G.raceLead = 0;
+}
 if (enteringShop || leavingShop) syncJacket();
 if (stage2) {
 $("#app").dataset.screen = name;
@@ -3033,22 +3041,58 @@ var themes = global.WARDROBE_THEMES || [];
 var themeById = global.WARDROBE_THEME_BY_ID || {};
 var saved = (Platform.state && Platform.state.wardrobe) || { head: "", top: "", pants: "", skates: "" };
 var sum = shopDraftSummary();
-var themesEl = $("#shopThemes");
-if (themesEl) {
-themesEl.innerHTML = themes.map(function (t) {
-var active = sum.fullTheme && sum.fullTheme.id === t.id;
-var cls = "shop-theme-pill tier-" + t.tier + (active ? " is-active" : "");
-var style = "--pill-bg:" + t.bgTint + ";--pill-accent:" + t.accentHex;
-var icoHtml = t.icon ? '<img class="theme-ico" src="' + t.icon + '" alt="" width="18" height="18">' : "";
-return '<button type="button" class="' + cls + '" data-theme="' + t.id + '" style="' + style + '" aria-pressed="' + String(!!active) + '">' +
-icoHtml + '<span>' + escapeHtml(t.shortName) + '</span></button>';
-}).join("");
-}
+var byId = global.WARDROBE_BY_ID || {};
 $$("#shopCategories button").forEach(function (button) {
 var slot = button.dataset.slot;
 button.setAttribute("aria-selected", String(slot === shopSlot));
-button.classList.toggle("has-gear", !!shopDraft[slot]);
+button.classList.toggle("has-gear", slot === "set" ? !!sum.fullTheme : !!shopDraft[slot]);
 });
+if (shopSlot === "set") {
+$("#shopGrid").innerHTML = themes.map(function (t) {
+var setLoadout = t.items || { head: "", top: "", pants: "", skates: "" };
+var setQuote = Platform.quoteWardrobe ? Platform.quoteWardrobe(setLoadout) : { cost: t.bundlePrice || 0, bundleDiscount: 0, unowned: [] };
+var ownedCount = 0;
+var slotOrder = ["head", "top", "pants", "skates"];
+for (var si = 0; si < slotOrder.length; si += 1) {
+if (wardrobeOwned(setLoadout[slotOrder[si]])) ownedCount += 1;
+}
+var allOwned = ownedCount === 4;
+var selected = !!(sum.fullTheme && sum.fullTheme.id === t.id);
+var savedFull = saved.head === setLoadout.head && saved.top === setLoadout.top &&
+saved.pants === setLoadout.pants && saved.skates === setLoadout.skates;
+var statusText;
+if (selected) {
+statusText = allOwned
+? (savedFull ? "穿着中" : "试穿 · 已集齐")
+: ("试穿 · " + setQuote.cost + "币");
+} else if (allOwned) {
+statusText = "已集齐 · 一键穿";
+} else if (ownedCount > 0) {
+statusText = "补齐 · " + setQuote.cost + "币";
+} else {
+statusText = setQuote.bundleDiscount > 0
+? (setQuote.cost + "币 省" + setQuote.bundleDiscount)
+: ("整套 " + setQuote.cost + "币");
+}
+var mosaicCells = slotOrder.map(function (sKey) {
+var piece = byId[setLoadout[sKey]];
+return piece && piece.thumb
+? '<img class="mosaic-cell" src="' + piece.thumb + '" alt="" width="28" height="28">'
+: '<span class="mosaic-cell"></span>';
+}).join("");
+var emblemHtml = t.icon
+? '<span class="shop-set-emblem"><img src="' + t.icon + '" alt="" width="16" height="16"></span>'
+: "";
+var style = "--card-tint:" + (t.bgTint || "#f4f7fc") + ";--card-accent:" + (t.accentHex || "#2b8dff");
+var cls = "shop-item shop-set-card tier-" + t.tier + (allOwned ? " is-owned" : "") + (selected ? " is-selected" : "");
+return '<button type="button" class="' + cls + '" data-theme="' + t.id + '" style="' + style + '" aria-pressed="' + String(selected) + '">' +
+'<span class="shop-tier">' + escapeHtml(t.tierLabel) + '</span>' +
+'<span class="shop-thumb shop-set-mosaic">' + mosaicCells + emblemHtml + '</span>' +
+'<span class="shop-name">' + escapeHtml(t.name) + '</span>' +
+'<span class="shop-state">' + escapeHtml(statusText) + '</span>' +
+'</button>';
+}).join("");
+} else {
 var items = catalog.filter(function (it) { return it.slot === shopSlot; });
 $("#shopGrid").innerHTML = items.map(function (item) {
 var owned = wardrobeOwned(item.id);
@@ -3067,6 +3111,7 @@ return '<button type="button" class="' + cls + '" data-item="' + item.id + '" st
 '<span class="shop-state">' + escapeHtml(statusText) + '</span>' +
 '</button>';
 }).join("");
+}
 var is3dLive = !!(global.Game3D && Game3D.isAvailable && Game3D.isAvailable() && Platform.state && Platform.state.settings && Platform.state.settings.render3d !== false);
 var tag = $("#shopPreviewTag");
 if (tag) {
@@ -3138,6 +3183,11 @@ renderShop();
 }
 function onShopItemClick(event) {
 if (shopBusy) return;
+var themeBtn = event.target.closest ? event.target.closest("[data-theme]") : null;
+if (themeBtn) {
+onShopThemeClick(event);
+return;
+}
 var btn = event.target.closest ? event.target.closest("[data-item]") : null;
 if (!btn) return;
 var id = btn.getAttribute("data-item");

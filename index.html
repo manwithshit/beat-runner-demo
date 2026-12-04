@@ -43,47 +43,20 @@
       <div id="passBurst" class="pass-burst" hidden>通关达标！</div>
       <div class="hud-bottom">
         <div id="livesRow" class="hud-lives" aria-label="生命"></div>
-        <div class="hud-coins">金币 <b id="hudCoins">0</b></div>
+        <div class="hud-coins"><img class="coin-ico" src="assets/icons/ui-coin.svg" alt="" width="16" height="16"><b id="hudCoins">0</b><span class="coin-unit">币</span></div>
       </div>
     </div>
 
     <div id="sprintHud" class="sprint-hud" aria-hidden="true">
       <div class="sprint-card">
-        <div class="sprint-portrait" id="sprintPortrait">
-          <svg viewBox="0 0 120 120" aria-hidden="true">
-            <circle cx="60" cy="58" r="44" fill="#ff7fc8"></circle>
-            <path d="M25 54 Q28 18 60 16 Q92 18 95 54 Q84 38 60 36 Q36 38 25 54 Z" fill="#ff9bd6"></path>
-            <ellipse cx="60" cy="64" rx="31" ry="31" fill="#ffd9c2"></ellipse>
-            <rect x="18" y="46" width="13" height="28" rx="6" fill="#55d7ff"></rect>
-            <rect x="89" y="46" width="13" height="28" rx="6" fill="#55d7ff"></rect>
-            <path d="M31 50 Q36 30 60 29 Q84 30 89 50" fill="none" stroke="#2a3442" stroke-width="4" stroke-linecap="round"></path>
-            <g class="face-normal">
-              <ellipse cx="48" cy="61" rx="4" ry="6" fill="#231a20"></ellipse>
-              <ellipse cx="72" cy="61" rx="4" ry="6" fill="#231a20"></ellipse>
-              <circle cx="49.5" cy="59" r="1.6" fill="#ffffff"></circle>
-              <circle cx="73.5" cy="59" r="1.6" fill="#ffffff"></circle>
-              <path d="M52 78 Q60 84 68 78" fill="none" stroke="#a34a5a" stroke-width="3" stroke-linecap="round"></path>
-              <circle cx="40" cy="73" r="4" fill="#ffb3c8" opacity="0.7"></circle>
-              <circle cx="80" cy="73" r="4" fill="#ffb3c8" opacity="0.7"></circle>
-            </g>
-            <g class="face-dash">
-              <path d="M41 54 L54 60" fill="none" stroke="#231a20" stroke-width="4" stroke-linecap="round"></path>
-              <path d="M79 54 L66 60" fill="none" stroke="#231a20" stroke-width="4" stroke-linecap="round"></path>
-              <ellipse cx="48" cy="64" rx="3.4" ry="4.6" fill="#231a20"></ellipse>
-              <ellipse cx="72" cy="64" rx="3.4" ry="4.6" fill="#231a20"></ellipse>
-              <path d="M45 74 Q60 91 75 74 Z" fill="#6a2a35"></path>
-              <rect x="50" y="75" width="20" height="6" rx="2" fill="#ffffff"></rect>
-              <path d="M56 75 L56 81 M62 75 L62 81 M68 75 L68 81" stroke="#c9a3a8" stroke-width="1.4"></path>
-              <path d="M93 40 q5 8 0 13 q-7 -5 0 -13 Z" fill="#7fe3ff"></path>
-              <path d="M27 42 q-5 8 0 13 q7 -5 0 -13 Z" fill="#7fe3ff"></path>
-              <path d="M34 69 L42 67 M78 67 L86 69" stroke="#ef4b4b" stroke-width="2.6" stroke-linecap="round"></path>
-            </g>
-          </svg>
-          <i class="wind w1"></i><i class="wind w2"></i><i class="wind w3"></i>
+        <div class="sprint-icon-wrap" id="sprintPortrait">
+          <img class="sprint-bolt-ico" src="assets/icons/ui-bolt.svg" alt="" width="24" height="24">
         </div>
         <div class="sprint-info">
-          <b>SPRINT</b>
-          <span id="sprintLabel">COMBO 30</span>
+          <div class="sprint-head-row">
+            <b>TURBO</b>
+            <span id="sprintLabel">极速冲刺</span>
+          </div>
           <div class="sprint-bar"><i id="sprintFill"></i></div>
         </div>
       </div>
@@ -96,14 +69,14 @@
       <div class="rush-bar top"></div>
       <div class="rush-bar bot"></div>
       <svg class="rush-svg" viewBox="0 0 390 844" preserveAspectRatio="none">
-        <path d="M-20 148 L155 112 L138 124 L-20 166 Z" fill="#00f0ff" opacity=".82"></path>
-        <path d="M-20 178 L110 150 L98 158 L-20 190 Z" fill="#ffe600" opacity=".78"></path>
-        <path d="M410 175 L252 212 L268 198 L410 156 Z" fill="#ff2ea6" opacity=".84"></path>
-        <path d="M-20 676 L172 628 L154 644 L-20 698 Z" fill="#ff2ea6" opacity=".86"></path>
-        <path d="M410 648 L228 696 L248 678 L410 626 Z" fill="#00f0ff" opacity=".86"></path>
-        <path d="M410 692 L286 722 L302 710 L410 676 Z" fill="#ffe600" opacity=".8"></path>
+        <path d="M-20 148 L155 112 L138 124 L-20 166 Z" fill="#ffffff" opacity=".78"></path>
+        <path d="M-20 178 L110 150 L98 158 L-20 190 Z" fill="#ffd452" opacity=".76"></path>
+        <path d="M410 175 L252 212 L268 198 L410 156 Z" fill="#ffad3b" opacity=".72"></path>
+        <path d="M-20 676 L172 628 L154 644 L-20 698 Z" fill="#ffd452" opacity=".76"></path>
+        <path d="M410 648 L228 696 L248 678 L410 626 Z" fill="#ffffff" opacity=".80"></path>
+        <path d="M410 692 L286 722 L302 710 L410 676 Z" fill="#ffad3b" opacity=".72"></path>
       </svg>
-      <div class="rush-badge"><b id="rushTag">OVERDRIVE</b><span id="rushSub">极速前冲</span></div>
+      <div class="rush-badge"><b id="rushTag">TURBO</b><span id="rushSub">极速冲刺</span></div>
     </div>
 
     <div id="countdown" class="countdown hidden" aria-live="assertive">
@@ -258,9 +231,9 @@
         </div>
       </div>
       <div class="shop-deck">
-        <div id="shopThemes" class="shop-themes" role="group" aria-label="一键套穿主题"></div>
         <div id="shopCategories" class="shop-categories" role="tablist" aria-label="装备分类">
-          <button type="button" role="tab" data-slot="head" aria-selected="true"><img class="slot-ico" src="assets/icons/slot-head.svg" alt="" width="16" height="16"><span>头套</span></button>
+          <button type="button" role="tab" data-slot="set" aria-selected="true"><img class="slot-ico" src="assets/icons/slot-set.svg" alt="" width="16" height="16"><span>套装</span></button>
+          <button type="button" role="tab" data-slot="head" aria-selected="false"><img class="slot-ico" src="assets/icons/slot-head.svg" alt="" width="16" height="16"><span>头套</span></button>
           <button type="button" role="tab" data-slot="top" aria-selected="false"><img class="slot-ico" src="assets/icons/slot-top.svg" alt="" width="16" height="16"><span>上衣</span></button>
           <button type="button" role="tab" data-slot="pants" aria-selected="false"><img class="slot-ico" src="assets/icons/slot-pants.svg" alt="" width="16" height="16"><span>裤子</span></button>
           <button type="button" role="tab" data-slot="skates" aria-selected="false"><img class="slot-ico" src="assets/icons/slot-skates.svg" alt="" width="16" height="16"><span>轮滑鞋</span></button>

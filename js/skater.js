@@ -131,7 +131,7 @@ var deathSlow = !!(game.screen === "game" && game.dead && game.deathReview && !g
 if ((game.paused || game.dead) && !deathSlow) return contacts;
 var songT = (game.dead && game.deathReview) ? game.deathReview.visualTime : (game.songTime || 0);
 var onTrack = game.screen === "game";
-var victory = (game.finishAt != null && !(global.Stage1 && global.Stage1.dual && !game.levelIndex && game.lives > 0)) ||
+var victory = (game.finishAt != null && !(game.autoSegue && game.lives > 0)) ||
 (game.screen === "result" && game.win);
 var running = onTrack && (game.running || (game.finishAt != null && global.Stage1.dual && !victory));
 var action = game.activeHold ? game.activeHold.action : game.actionAnim && game.actionAnim.type;
@@ -172,8 +172,8 @@ var glide = stage2 && flying ? Math.min(1, airHeight / .65) : 0;
 if (game.pose && running) crouch = Math.max(game.pose.low, airborne * .35, bracing);
 else crouch += (compression - crouch) * Math.min(1, dt * (bracing ? 28 : 18));
 var secondary = game.bodyLean != null && global.Stage1 && global.Stage1.toonV4;
-var steer = secondary ? game.bodyLean : game.lean || 0;
-var stance = turning ? (.38 + .62 * smooth(.70, 1, turnProgress)) : onTrack ? 1 : 0;
+var steer = (onTrack && !victory) ? (secondary ? game.bodyLean : game.lean || 0) : 0;
+var stance = turning ? (.38 + .62 * smooth(.70, 1, turnProgress)) : (onTrack && !victory) ? 1 : 0;
 forward.set(turning ? -Math.sin(model.parent.rotation.y) : 0, 0,
 turning ? -Math.cos(model.parent.rotation.y) : -1);
 var twist = pushSide * stroke * grip + turnSway * .74;
@@ -181,7 +181,8 @@ set("Hip", -.055 * stance - .09 * rushMix, -.10 * twist + .18 * rushSide * rushM
 set("Waist", -(.32+.18*Math.min(1,Math.max(0,(pace-1)/.30))) * stance - (stage2 ? .43 : .32) * crouch + .24 * glide - .34 * rushMix, .07 * twist + .16 * rushSide * rushMix, .14 * weight - (secondary ? .08 : .15) * steer);
 set("Spine02", -.09 * stance - .11 * stumble - .12 * rushMix, -.25 * twist + .36 * rushSide * rushMix, -(secondary ? .04 : .06) * steer + .14 * stumble);
 set("Head", .21 * stance + .19 * crouch + .26 * rushMix, .05 * twist - .22 * rushSide * rushMix, -.14 * weight - .11 * stumble + (secondary ? .025*steer : 0));
-model.position.set(baseX - .105 * weight + .06 * stumble, baseY - .115 * stance - (stage2 ? .19 : .17) * crouch - .05 * rushMix, baseZ);
+var victoryBounce = victory ? Math.abs(Math.sin(phase * 3.5)) * .045 : 0;
+model.position.set(baseX - .105 * weight + .06 * stumble, baseY + victoryBounce - .115 * stance - (stage2 ? .19 : .17) * crouch - .05 * rushMix, baseZ);
 for (var i = 0; i < legs.length; i += 1) {
 var leg = legs[i];
 var sign = i ? 1 : -1;
@@ -229,7 +230,7 @@ placeHand(side,wrist,elbowPole);
 });
 }
 model.updateWorldMatrix(true, true);
-if (onTrack && model.parent) {
+if (onTrack && !victory && model.parent) {
 model.parent.getWorldPosition(origin);
 legs.forEach(function (leg, i) {
 var sign = i ? 1 : -1;

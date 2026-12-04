@@ -182,40 +182,52 @@ accessory.position.copy(new T.Vector3(0,.175,0).applyQuaternion(accessory.quater
 accessory.name="Rival visor";head.add(accessory);return accessory;
 }
 function boost() {
-var parts=[[new T.TorusGeometry(.36,.035,6,32),cyan],[new T.TorusGeometry(.27,.03,6,32),pink]];
-[-.075,.075].forEach(function(y){
-[-1,1].forEach(function(side){
-parts.push([new T.BoxGeometry(.19,.071,.075).rotateZ(-side*.61).translate(side*.071,y,0),color("#FFE600")]);
+var amber = color("#FF9F1C"), warmGold = color("#FFD452"), pearl = color("#FFFDF7"), goldTrim = color("#E59A18");
+var parts = [
+[new T.CylinderGeometry(0.18, 0.18, 0.44, 16), amber],
+[new T.SphereGeometry(0.18, 14, 10).translate(0, 0.21, 0), amber],
+[new T.SphereGeometry(0.18, 14, 10).translate(0, -0.21, 0), amber],
+[new T.CylinderGeometry(0.195, 0.195, 0.22, 16), pearl],
+[new T.CylinderGeometry(0.11, 0.12, 0.10, 14).translate(0, 0.37, 0), warmGold],
+[new T.BoxGeometry(0.08, 0.14, 0.04).rotateZ(0.32).translate(0.01, 0.03, 0.19), goldTrim],
+[new T.BoxGeometry(0.08, 0.14, 0.04).rotateZ(0.32).translate(-0.01, -0.04, 0.19), goldTrim]
+];
+[-1, 1].forEach(function (side) {
+parts.push([new T.BoxGeometry(0.24, 0.13, 0.055).rotateZ(side * 0.34).translate(side * 0.28, 0.06, 0), pearl]);
+parts.push([new T.BoxGeometry(0.20, 0.10, 0.05).rotateZ(side * 0.14).translate(side * 0.26, -0.04, 0), pearl]);
+parts.push([new T.BoxGeometry(0.26, 0.032, 0.06).rotateZ(side * 0.34).translate(side * 0.28, 0.125, 0), warmGold]);
 });
+var geometry = merge(parts), ids = [];
+parts.forEach(function (part, k) {
+var wingId = k >= 7 ? 1 : 0;
+for (var i = 0; i < part[0].attributes.position.count; i++) ids.push(wingId);
 });
-var geometry=merge(parts), ids=[];
-parts.forEach(function(part,k){for(var i=0;i<part[0].attributes.position.count;i++) ids.push(k<2?k:2);});
-geometry.setAttribute("tokenPart",new T.Float32BufferAttribute(ids,1));
-var mat=basic(), time={value:0};
-mat.onBeforeCompile=function(shader){
-shader.uniforms.tokenTime=time;
-shader.vertexShader="attribute float tokenPart; uniform float tokenTime;\n"+shader.vertexShader.replace("#include <begin_vertex>",
-"#include <begin_vertex>\nfloat a=tokenPart<.5?tokenTime*1.8:(tokenPart<1.5?-tokenTime*2.4:0.);transformed.xz=mat2(cos(a),sin(a),-sin(a),cos(a))*transformed.xz;");
+geometry.setAttribute("tokenPart", new T.Float32BufferAttribute(ids, 1));
+var mat = basic(), time = { value: 0 };
+mat.onBeforeCompile = function (shader) {
+shader.uniforms.tokenTime = time;
+shader.vertexShader = "attribute float tokenPart; uniform float tokenTime;\n" + shader.vertexShader.replace("#include <begin_vertex>",
+"#include <begin_vertex>\nfloat flap = tokenPart > .5 ? sin(tokenTime * 7.5) * .14 : 0.; transformed.z += abs(transformed.x) * flap;");
 };
-var mesh=new T.Mesh(geometry,mat);mesh.userData.time=time;return mesh;
+var mesh = new T.Mesh(geometry, mat); mesh.userData.time = time; return mesh;
 }
 function star(action,points,r,hex){
-var verts=[],cols=[],angles=[],main=color(hex),dark=main.clone().multiplyScalar(.35);
+var verts=[],cols=[],angles=[],main=color(hex),rim=color("#FFF9E6"),shade=main.clone().multiplyScalar(.76);
 for(var i=0;i<10;i++){
-var angle=Math.PI/2+i*Math.PI/5,radius=i%2?r*.46:r;
+var angle=Math.PI/2+i*Math.PI/5,radius=i%2?r*.54:r;
 angles.push([Math.cos(angle)*radius,Math.sin(angle)*radius]);
 }
 function pt(p,k,z){return [p[0]*k,p[1]*k,z];}
 function tri(a,b,c,tone){[a,b,c].forEach(function(v){verts.push(v[0],v[1],v[2]);cols.push(tone.r,tone.g,tone.b);});}
 angles.forEach(function(a,i){
-var b=angles[(i+1)%10],face=main.clone().multiplyScalar(i%2?.72:1);
-tri(pt(a,1,.026),pt(b,1,.026),pt(a,1,-.026),dark);
-tri(pt(b,1,.026),pt(b,1,-.026),pt(a,1,-.026),dark);
+var b=angles[(i+1)%10],face=i%2?shade:main;
+tri(pt(a,1,.045),pt(b,1,.045),pt(a,1,-.045),rim);
+tri(pt(b,1,.045),pt(b,1,-.045),pt(a,1,-.045),rim);
 [-1,1].forEach(function(sign){
-var outerA=pt(a,1,sign*.026),outerB=pt(b,1,sign*.026),rimA=pt(a,.88,sign*.062),rimB=pt(b,.88,sign*.062);
-tri(outerA,outerB,rimA,face);tri(rimA,outerB,rimB,face);
-var tipA=pt(a,.09,sign*.12),tipB=pt(b,.09,sign*.12);
-tri(rimA,rimB,tipA,face);tri(tipA,rimB,tipB,face);tri(tipA,tipB,[0,0,sign*.13],white);
+var outerA=pt(a,1,sign*.045),outerB=pt(b,1,sign*.045),rimA=pt(a,.86,sign*.092),rimB=pt(b,.86,sign*.092);
+tri(outerA,outerB,rimA,rim);tri(rimA,outerB,rimB,rim);
+var tipA=pt(a,.12,sign*.165),tipB=pt(b,.12,sign*.165);
+tri(rimA,rimB,tipA,face);tri(tipA,rimB,tipB,face);tri(tipA,tipB,[0,0,sign*.175],color("#FFFDF2"));
 });
 });
 var geo=new T.BufferGeometry();geo.setAttribute("position",new T.Float32BufferAttribute(verts,3));
@@ -232,17 +244,43 @@ var count=Math.min(8,Math.max(6,Math.ceil(duration*9/1.8)));
 return {entry:entry,duration:duration,count:count,depth:duration*9/count};
 };
 V.tunnel=function(scene){
-var points=[[-.789,.015],[-.789,.90],[-.59,1.24],[.59,1.24],[.789,.90],[.789,.015]];
-var rib=[], shellPositions=[], rails=[], unit=V.color("#ffffff"), accent=V.color("#00F0FF"), alternate=V.color("#FF2EA6");
+var points=[[-.789,.015],[-.789,.76],[-.68,1.08],[-.42,1.24],[.42,1.24],[.68,1.08],[.789,.76],[.789,.015]];
+var rib=[], shellPositions=[], shellUvs=[], rails=[];
+var unit=V.color("#ffffff"), accent=V.color("#58c4ff"), alternate=V.color("#b8ebff"), frameOuter=V.color("#e8f4ff");
+var segCount=points.length-1;
 for(var i=1;i<points.length;i++){
 var a=points[i-1],b=points[i],dx=b[0]-a[0],dy=b[1]-a[1],len=Math.hypot(dx,dy), angle=Math.atan2(dy,dx);
 var x=(a[0]+b[0])/2-.009*dy/len,y=(a[1]+b[1])/2+.009*dx/len;
-rib.push([new T.BoxGeometry(len+.008,.04,.065).rotateZ(angle).translate(x,y,0),new T.Color(0)]);
-rib.push([new T.BoxGeometry(len,.013,.091).rotateZ(angle).translate(x,y,0),unit]);
+rib.push([new T.BoxGeometry(len+.012,.042,.072).rotateZ(angle).translate(x,y,0),frameOuter]);
+rib.push([new T.BoxGeometry(len,.016,.094).rotateZ(angle).translate(x,y,0),unit]);
 shellPositions.push(a[0],a[1],0,b[0],b[1],0,b[0],b[1],-1,a[0],a[1],0,b[0],b[1],-1,a[0],a[1],-1);
+var u0=(i-1)/segCount, u1=i/segCount;
+shellUvs.push(u0,0,u1,0,u1,1,u0,0,u1,1,u0,1);
 }
-[-1,1].forEach(function(s){rails.push([V.box(s*.77,.032,-.5,.055,.014,1),s<0?accent:alternate]);});
-var shellGeo=new T.BufferGeometry();shellGeo.setAttribute("position",new T.Float32BufferAttribute(shellPositions,3));
+[-1,1].forEach(function(s){
+rails.push([V.box(s*.78,.032,-.5,.068,.022,1),unit]);
+rails.push([V.box(s*.74,.018,-.5,.036,.014,1),accent]);
+});
+var shellGeo=new T.BufferGeometry();
+shellGeo.setAttribute("position",new T.Float32BufferAttribute(shellPositions,3));
+shellGeo.setAttribute("uv",new T.Float32BufferAttribute(shellUvs,2));
+var glassCanvas=document.createElement("canvas");
+glassCanvas.width=256;glassCanvas.height=128;
+var gg=glassCanvas.getContext("2d");
+var gGrad=gg.createLinearGradient(0,0,256,0);
+gGrad.addColorStop(0,"rgba(38,154,255,.78)");
+gGrad.addColorStop(0.5,"rgba(92,196,255,.52)");
+gGrad.addColorStop(1,"rgba(38,154,255,.78)");
+gg.fillStyle=gGrad;gg.fillRect(0,0,256,128);
+gg.strokeStyle="rgba(255,253,242,.95)";
+gg.lineWidth=11;gg.lineCap="round";gg.lineJoin="round";
+[42,128,214].forEach(function(cx){
+gg.beginPath();
+gg.moveTo(cx-19,92);gg.lineTo(cx,36);gg.lineTo(cx+19,92);
+gg.stroke();
+});
+var glassTex=new T.CanvasTexture(glassCanvas);
+glassTex.encoding=T.sRGBEncoding;
 function batch(geo,mat,n,name) {
 var obj=new T.InstancedMesh(geo,mat,n);obj.name=name;obj.count=0;obj.visible=false;obj.frustumCulled=false;
 obj.instanceMatrix.setUsage(T.DynamicDrawUsage);scene.add(obj);return obj;
@@ -254,8 +292,8 @@ shader.fragmentShader="varying float pipeDepth;\n"+shader.fragmentShader.replace
 }
 var bands=V.basic();
 bands.onBeforeCompile=function(shader){fade(shader);shader.vertexShader=shader.vertexShader.replace("#include <color_vertex>",
-"vColor=mix(instanceColor,vec3(1.),color.r);");};
-var glass=new T.MeshBasicMaterial({color:V.color("#34346C"),transparent:true,opacity:.045,side:T.DoubleSide,depthWrite:false});
+"vColor=mix(instanceColor,vec3(1.),color.r*.65);");};
+var glass=new T.MeshBasicMaterial({map:glassTex,color:0xffffff,transparent:true,opacity:.78,side:T.DoubleSide,depthWrite:false});
 glass.onBeforeCompile=fade;
 var tracks=V.basic();tracks.onBeforeCompile=fade;
 var ribs=batch(V.merge(rib),bands,18,"Pipe ribs"), covers=batch(shellGeo,glass,16,"Pipe shell"), ground=batch(V.merge(rails),tracks,16,"Pipe rails");
@@ -271,7 +309,7 @@ transform.position.set(x,y,z);transform.rotation.set(0,0,0);transform.scale.set(
 if(tone) obj.setColorAt(obj.count,tone);
 obj.setMatrixAt(obj.count++,transform.matrix);
 }
-var lemon = V.color("#FFE600"), laser = V.color("#FF2E63"), mint = V.color("#00F5B8"), violet = V.color("#B366FF");
+var lemon = V.color("#FFD43B"), laser = V.color("#FF6B57"), mint = V.color("#2CD69B"), violet = V.color("#7C83FF");
 function burst(z,count,now,bar,lowBar){
 for(var j=0;j<count;j++){
 var s=j%2?1:-1,life=.28+Math.random()*.14;

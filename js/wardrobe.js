@@ -293,6 +293,37 @@ meshes[id] = skMesh;
 if (entry.covered) masks[id] = decode(entry.covered, Uint8Array);
 });
 }
+var neckPlug = null;
+try {
+var nGeo = new THREE.CylinderGeometry(0.050, 0.036, 0.145, 16, 1, false);
+nGeo.translate(0.012, 0.698, 0);
+var nCount = nGeo.attributes.position.count;
+var nJoints = new Uint8Array(nCount * 4);
+var nWeights = new Uint8Array(nCount * 4);
+for (var ni = 0; ni < nCount; ni++) {
+nJoints[ni * 4] = 24;
+nWeights[ni * 4] = 255;
+}
+nGeo.setAttribute("skinIndex", new THREE.BufferAttribute(nJoints, 4));
+nGeo.setAttribute("skinWeight", new THREE.BufferAttribute(nWeights, 4, true));
+var nMat = new THREE.MeshStandardMaterial({
+skinning: true,
+color: 0xf4ccba,
+roughness: 0.74,
+metalness: 0.0
+});
+neckPlug = new THREE.SkinnedMesh(nGeo, nMat);
+neckPlug.name = "Wardrobe_NeckCore";
+neckPlug.userData.wearable = true;
+neckPlug.position.copy(body.position);
+neckPlug.quaternion.copy(body.quaternion);
+neckPlug.scale.copy(body.scale);
+neckPlug.bindMode = body.bindMode;
+neckPlug.bind(body.skeleton, body.bindMatrix);
+neckPlug.frustumCulled = false;
+neckPlug.visible = false;
+body.parent.add(neckPlug);
+} catch (_) {}
 var current = { head: "", top: "", pants: "", skates: "" };
 var maskCache = {};
 var maskByteLen = (triCount + 7) >> 3;
@@ -346,6 +377,9 @@ current = next;
 Object.keys(meshes).forEach(function (id) {
 meshes[id].visible = (id === next.head || id === next.top || id === next.pants || id === next.skates);
 });
+if (neckPlug) {
+neckPlug.visible = !!(next.head && next.head !== "head_street" && next.head !== "head_unicorn");
+}
 applyMasks();
 if (varsity) {
 jacketInfo = varsity.status();
