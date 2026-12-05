@@ -111,7 +111,7 @@
           <button data-action="settings" id="lobbySettingsBtn" aria-label="设置"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 17h16M8 4v6m8 4v6"/></svg></button>
       </nav>
       <div class="lobby-brand"><h1>节拍跑者</h1></div>
-      <div class="lobby-stats"><span class="lobby-progress">第 <b id="lobbyCleared">1/4</b> 关</span><span class="dot">·</span><span>总分 <b id="lobbyBest">0</b></span><span class="dot">·</span><span>金币 <b id="lobbyCoins">0</b></span></div>
+      <div class="lobby-stats"><span class="lobby-progress" id="lobbyProgressWrap"><b id="lobbyCleared">新手引导</b></span><span class="dot">·</span><span>总分 <b id="lobbyBest">0</b></span><span class="dot">·</span><span>金币 <b id="lobbyCoins">0</b></span></div>
       <button class="hero-hit" data-action="shop" aria-label="点角色换装"></button>
       <div class="menu"><button id="startBtn" data-action="start" class="primary">开始滑行</button>
         <div class="lobby-links">
@@ -124,7 +124,7 @@
     <section id="screen-levels" class="screen hidden">
       <div class="screen-head">
         <button class="back" type="button" data-back="lobby">←</button>
-        <h2>四关挑战</h2>
+        <h2>正式三关</h2>
         <span class="level-total">总积分 <b id="levelsTotal">0</b></span>
       </div>
       <p class="level-note" id="levelsNote">通关后解锁下一关。</p>
@@ -168,7 +168,7 @@
         </div>
         <div class="result-song" id="resultSong"></div>
         <div id="resultMaxCombo" class="result-total hidden"></div>
-        <div class="result-total" id="resultTotal">四关总积分 0</div>
+        <div class="result-total" id="resultTotal">单轮最高总分 0</div>
         <div class="result-outfit">本局穿搭 <b id="resultOutfit">默认 · 夜场蓝</b></div>
         <p id="raceSummary" hidden></p>
         <details class="result-details" id="resultDetails">
@@ -202,7 +202,7 @@
         <div class="result-actions">
           <button id="nextLevelBtn" class="primary" type="button">挑战第 2 关 →</button>
           <div class="result-sub-row" id="resultSubRow">
-            <button id="replayBtn" type="button">重跑本关</button>
+            <button id="replayBtn" type="button">再试一次</button>
             <button id="shareBtn" type="button">分享战绩</button>
             <button id="resultRankBtn" class="hidden" type="button">总分榜 ›</button>
             <button id="resultHomeBtn" class="hidden" type="button">回到首页</button>
@@ -250,13 +250,10 @@
       <div class="rank-head-wrap">
         <div class="screen-head">
           <button class="back" type="button" data-back="lobby" aria-label="返回首页">←</button>
-          <h2>排行榜</h2>
-          <div id="rankTabs" class="rank-tabs" role="tablist" aria-label="榜单切换">
-            <button type="button" role="tab" data-period="all" aria-selected="true">总分榜</button>
-            <button type="button" role="tab" data-period="day" aria-selected="false">今日榜</button>
-          </div>
+          <h2>总分榜</h2>
+          <span class="head-spacer" aria-hidden="true"></span>
         </div>
-        <p id="rankSub" class="rank-sub">全网前 100 名 · 四关最高分累计</p>
+        <p id="rankSub" class="rank-sub">全网前 100 名 · 正式 3 关单轮最高总分</p>
       </div>
       <div id="rankList" class="rank-list"></div>
       <div id="rankMy" class="rank-sticky" aria-live="polite"></div>
@@ -279,6 +276,10 @@
       <div id="qualityRow" class="setting-row hidden">
         <span>画质</span>
         <button id="qualityBtn" class="toggle" type="button" data-mode="standard" aria-label="画质切换"><span>标准</span><span>省电</span></button>
+      </div>
+      <div class="setting-row">
+        <span>新手引导</span>
+        <button id="tutorialReplayBtn" class="toggle" type="button">重温引导</button>
       </div>
 
       <div class="meta-row">
@@ -305,7 +306,7 @@
     <div id="posterModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="posterTitle">
       <div class="modal-card">
         <header><h2 id="posterTitle">战绩海报</h2><button id="posterClose" class="ghost" type="button">关闭</button></header>
-        <img id="posterImage" alt="本关得分、四关进度、连击和穿搭战绩海报">
+        <img id="posterImage" alt="本关得分、本轮进度、连击和穿搭战绩海报">
         <p id="posterStatus" role="status"></p>
         <footer><button id="posterSend" class="primary" type="button">发送分享</button><button id="posterSave" class="ghost" type="button">保存海报</button></footer>
       </div>

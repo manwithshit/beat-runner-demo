@@ -10,26 +10,26 @@ function zip(beat, beats) { return [beat, "hold", "jump", beats]; }
 function tunnel(beat, beats) { return [beat, "hold", "slide", beats]; }
 function pickup(beat) { return [beat, "pickup"]; }
 function boost(beat) { return [beat, "boost"]; }
+global.OFFICIAL_START = 1;
+global.OFFICIAL_COUNT = 3;
 global.LEVELS = [
 {
-id: 1, key: "level1", audioKey: "level1", title: "晴空起跑",
+id: 0, officialStage: 0, key: "level1", audioKey: "level1", label: "新手引导", title: "晴空起跑",
 artist: "原创音轨", songTitle: "晴空脉冲 · Original",
-bpm: 142, duration: 20 * 4 * 60 / 142, beatOffset: 0,
-passScore: 6000, clearBonus: 4000, tutorial: true, tier: 1,
+bpm: 142, duration: 11 * 4 * 60 / 142, beatOffset: 0,
+passScore: 3000, clearBonus: 0, tutorial: true, tier: 1,
 difficulty: "新手引导", accent: "#3fa9ff",
 sequence: [
-pickup(6), left(8), left(12), right(16), right(20),
-jump(24), jump(28), slide(32), slide(36),
-zip(40, 4), pickup(46), tunnel(48, 4), pickup(54), left(56), right(58),
-rampL(60), rampR(64), left(66), slide(68), boost(72), pickup(76)
+pickup(3), left(5), left(7), right(9), right(11), jump(14), slide(18),
+zip(22, 2), tunnel(27, 2), right(31), rampL(33), rampR(36), boost(39), pickup(42)
 ]
 },
 {
-id: 2, key: "level2", audioKey: "level2", title: "疾速追光",
+id: 1, officialStage: 1, key: "level2", audioKey: "level2", label: "第 1 关", title: "疾速追光",
 artist: "原创音轨", songTitle: "霓虹电波 · Original",
 bpm: 164, duration: 28 * 4 * 60 / 164, beatOffset: 0,
 passScore: 28500, clearBonus: 4000, tutorial: false, tier: 2,
-difficulty: "中等难度", accent: "#ff8a1f",
+difficulty: "正式第 1 关", accent: "#ff8a1f",
 sequence: [
 pickup(4), left(8), right(9), left(10), right(11), slide(13),
 jump(16), left(18), right(20), slide(22), right(24), left(26), jump(28), pickup(30),
@@ -45,11 +45,11 @@ right(104), left(105), rampR(107), pickup(110)
 ]
 },
 {
-id: 3, key: "level3", audioKey: "level3", title: "破晓回旋",
+id: 2, officialStage: 2, key: "level3", audioKey: "level3", label: "第 2 关", title: "破晓回旋",
 artist: "原创音轨", songTitle: "破晓疾驰 · Original",
 bpm: 174, duration: 32 * 4 * 60 / 174, beatOffset: 0,
 passScore: 43000, clearBonus: 4000, tutorial: false, tier: 3,
-difficulty: "精准挑战", accent: "#7388f0",
+difficulty: "正式第 2 关", accent: "#7388f0",
 sequence: [
 pickup(4), jump(8), left(10), right(12), slide(14), right(16), left(18),
 rampL(20), right(22), left(24), right(25.5), left(27), slide(29), pickup(31),
@@ -67,7 +67,7 @@ zip(112, 2), right(118), left(120), rampR(122), right(124), pickup(126)
 ]
 },
 {
-id: 4, key: "level4", audioKey: "level4", title: "终极冲线",
+id: 3, officialStage: 3, key: "level4", audioKey: "level4", label: "第 3 关", title: "终极冲线",
 artist: "原创音轨", songTitle: "终极超频 · Original",
 bpm: 180, duration: 36 * 4 * 60 / 180, beatOffset: 0,
 passScore: 73000, clearBonus: 4000, tutorial: false, tier: 4,

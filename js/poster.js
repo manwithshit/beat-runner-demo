@@ -35,7 +35,8 @@ for (var lane = -5; lane <= 5; lane++) line(450+lane*8, 508, 450+lane*500, 1200,
 label("节拍跑者", 47, 135, 92, "#fa7fc2", "left", true);
 label("节拍跑者", 41, 128, 92, white, "left", true);
 line(49,154,852,154,cyan,4);
-label("第 " + record.stage + " 关  /  " + record.title, 53, 195, 27, white);
+var stageHeader = record.stageLabel || (record.stage > 0 ? ("第 " + record.stage + " 关") : "新手引导");
+label(stageHeader + "  /  " + record.title, 53, 195, 27, white);
 c.save(); c.translate(450,348); c.rotate(-.08);
 c.fillStyle="#251f50"; c.strokeStyle=cyan; c.lineWidth=7;
 c.beginPath(); c.moveTo(-157,0); c.lineTo(-77,-113); c.lineTo(116,-113);
@@ -50,9 +51,13 @@ record.scores.forEach(function(score,index){
 var x = 76 + (index % 2)*385;
 var y = 734 + Math.floor(index/2)*42;
 var color = index + 1 === record.stage ? cyan : white;
-label("关 "+(index+1)+" 最佳",x,y,23,color);
+label("正式 " + (index + 1) + " 关",x,y,23,color);
 label(score === null ? "—" : score.toLocaleString("en-US"),x+335,y,29,white,"right");
 });
+if (typeof record.roundTotal === "number" && record.roundTotal > 0) {
+label("本轮总分", 76 + 385, 734 + 42, 23, pink);
+label(record.roundTotal.toLocaleString("en-US"), 76 + 385 + 335, 734 + 42, 29, pink, "right");
+}
 label("最高 COMBO",75,828,27,cyan);
 label(record.combo,804,833,61,white,"right",true);
 line(74,856,826,856,"#4c5279",2);

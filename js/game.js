@@ -19,8 +19,16 @@ var shopView = "front";
 var shopPointers = Object.create(null);
 var shopPinchDist = 0;
 var shopPinchPair = "";
-var rankPeriod = "all";
 var rankReqSeq = 0;
+var resultRankReqSeq = 0;
+function isTutorialIndex(index) {
+return (Number(index) || 0) < (global.OFFICIAL_START || 1);
+}
+function stageLabel(level) {
+if (!level) return "新手引导";
+if (level.label) return level.label;
+return level.tutorial ? "新手引导" : ("第 " + (level.officialStage || level.id || 1) + " 关");
+}
 var RANK_AVATARS = [
 "assets/rank-animal-1.webp",
 "assets/rank-animal-2.webp",
@@ -398,9 +406,23 @@ if(action==="start")startRun(Platform.nextLevel());
 else if(action==="mute")toggleMute();
 else showScreen(action);
 });
-$("#replayBtn").addEventListener("click", function () { GameAudio.playClick(); startRun(G.levelIndex, false, G.singleStage); });
-$("#nextLevelBtn").addEventListener("click", function () {
+$("#replayBtn").addEventListener("click", function () {
+if (G.win) return;
 GameAudio.playClick();
+startRun(G.levelIndex, false, G.singleStage);
+});
+$("#nextLevelBtn").addEventListener("click", async function () {
+GameAudio.playClick();
+if (G.saveError && Platform.hasPendingSave && Platform.hasPendingSave()) {
+var retried = await Platform.retryPendingSave();
+if (!retried || !retried.saved) {
+toast("本关进度尚未保存成功，请先点击下方重试保存");
+return;
+}
+G.saveError = false;
+var note = $("#resultSubmitNote");
+if (note) { delete note.dataset.error; note.classList.add("hidden"); }
+}
 var target = Number(this.dataset.targetLevel);
 if (G.win && !isNaN(target) && target >= 0 && target < LEVELS.length) startRun(target);
 else if (G.win && G.levelIndex < LEVELS.length - 1) startRun(G.levelIndex + 1);
@@ -592,18 +614,58 @@ event.preventDefault();
 if (global.Game3D && Game3D.addShopZoom) Game3D.addShopZoom(event.deltaY * 0.0032);
 }, { passive: false });
 }
-var rankTabs = $("#rankTabs");
-if (rankTabs) {
-rankTabs.addEventListener("click", function (event) {
-var btn = event.target.closest ? event.target.closest("[data-period]") : null;
-if (!btn) return;
-var next = btn.dataset.period === "day" ? "day" : "all";
-if (next === rankPeriod) return;
-rankPeriod = next;
+var tutReplayBtn = $("#tutorialReplayBtn");
+if (tutReplayBtn) {
+tutReplayBtn.addEventListener("click", function () {
 GameAudio.playClick();
-var list = $("#rankList");
-if (list) list.scrollTop = 0;
-refreshRank();
+startRun(0);
+});
+}
+var submitNoteEl = $("#resultSubmitNote");
+if (submitNoteEl) {
+submitNoteEl.addEventListener("click", async function () {
+if (Platform.hasPendingSave && Platform.hasPendingSave()) {
+submitNoteEl.textContent = "正在重试保存…";
+var retried = await Platform.retryPendingSave();
+if (retried && retried.saved) {
+G.saveError = false;
+G.totalScore = retried.total || Platform.getTotalScore();
+G.roundTotal = typeof retried.roundTotal === "number" ? retried.roundTotal : Platform.getCurrentRoundTotal();
+G.roundScores = retried.roundScores || Platform.getCurrentRoundScores();
+delete submitNoteEl.dataset.error;
+submitNoteEl.classList.add("hidden");
+toast("成绩已保存");
+if (G.win && !G.isTutorialRun) autoSubmitScore();
+} else if (retried && retried.stale) {
+G.saveError = false;
+G.totalScore = Platform.getTotalScore();
+delete submitNoteEl.dataset.error;
+submitNoteEl.classList.add("hidden");
+toast("另一页面已更新更高进度，已同步最新存档");
+} else {
+submitNoteEl.dataset.error = "true";
+submitNoteEl.textContent = "仍未保存成功，请稍后点此重试";
+}
+return;
+}
+if (Platform.hasPendingConfirm && Platform.hasPendingConfirm()) {
+submitNoteEl.textContent = "正在重试保存确认状态…";
+var confirmedSave = await Platform.retryPendingConfirm();
+if (confirmedSave && confirmedSave.saved) {
+G.submitted = true;
+delete submitNoteEl.dataset.error;
+submitNoteEl.classList.add("hidden");
+toast("榜单确认状态已保存");
+} else {
+submitNoteEl.dataset.error = "true";
+submitNoteEl.textContent = "本地确认状态仍未保存，请稍后点此重试";
+}
+return;
+}
+if (Platform.state && Platform.state.pendingSubmitScore > 0 && !G.submitted) {
+submitNoteEl.textContent = "正在重试同步榜单…";
+await autoSubmitScore();
+}
 });
 }
 $("#muteBtn").addEventListener("click", toggleMute);
@@ -611,9 +673,10 @@ $("#offsetRange").addEventListener("input", function () {
 $("#offsetValue").textContent = $("#offsetRange").value + "ms";
 });
 $("#offsetRange").addEventListener("change", function () {
-Platform.state.settings.offset = Number($("#offsetRange").value) || 0;
-Platform.save();
-toast("判定偏移已保存：" + Platform.state.settings.offset + "ms");
+var val = Number($("#offsetRange").value) || 0;
+if (Platform.setSetting) Platform.setSetting("offset", val);
+else { Platform.state.settings.offset = val; Platform.save(); }
+toast("判定偏移已保存：" + val + "ms");
 });
 $("#resetBtn").addEventListener("click", resetProgress);
 $("#render3dBtn").addEventListener("click", toggleRender3d);
@@ -722,7 +785,9 @@ var outfit = getOutfit();
 var level = G.level || LEVELS[0];
 var kicker = $("#countdownKicker");
 var bpm = $("#countdownBpm");
-if (kicker) kicker.textContent = "LEVEL 0" + level.id + " · " + level.difficulty;
+if (kicker) kicker.textContent = level.tutorial
+? "TUTORIAL · 新手引导"
+: ("STAGE 0" + (level.officialStage || 1) + " · " + level.difficulty);
 if (skin) skin.textContent = level.title + " · " + level.artist;
 if (bpm) bpm.textContent = level.bpm + " BPM";
 if (outfit && outfit.short) {
@@ -754,6 +819,19 @@ async function startRun(levelIndex, continuous, singleStage) {
 if (G.starting) return;
 var index = typeof levelIndex === "number" ? levelIndex : (G.levelIndex || 0);
 if (!Platform.isLevelUnlocked(index)) return;
+if (index === (global.OFFICIAL_START || 1) && Platform.state && Platform.state.roundCompleted && Platform.beginNewRound) {
+G.starting = true;
+var prevRoundId = Platform.state.roundId || 1;
+var startedNewRound = await Platform.beginNewRound();
+if (!startedNewRound) {
+G.starting = false;
+updateLobby();
+showScreen("lobby");
+var syncedOther = (Platform.state.roundId || 1) !== prevRoundId || !Platform.state.roundCompleted;
+toast(syncedOther ? "存档已在其他页面更新，已同步最新进度" : "本机存档暂不可写，请稍后再试");
+return;
+}
+}
 G.race=RunnerRace.create((Math.random()*4294967296)>>>0,LEVELS[index]);
 G.owner = null;
 G.zip = null;
@@ -783,6 +861,10 @@ $("#app").dataset.phase = "loading";
 }
 var seq = G.runSeq + 1;
 G.runSeq = seq;
+var randPart = (global.crypto && typeof global.crypto.randomUUID === "function")
+? global.crypto.randomUUID()
+: (Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10) + "-" + Math.random().toString(36).slice(2, 6));
+G.runId = "run:" + randPart + ":" + seq + ":" + index;
 hideDeathReview();
 hideTimingCue();
 hideDeathModal();
@@ -984,13 +1066,10 @@ G.finishAt = now;
 setStage2Input(false);
 $("#app").dataset.phase = "finish";
 clearUnclaimedInputs();
-var wasAllCleared = Platform.allCleared ? Platform.allCleared() : false;
-var willAllClear = true;
-for (var ci = 0; ci < LEVELS.length; ci += 1) {
-if (ci !== G.levelIndex && !Platform.state.levelCleared[ci]) { willAllClear = false; break; }
-}
-var celebrateAllClear = willAllClear && (!wasAllCleared || G.levelIndex === LEVELS.length - 1);
-$("#finishSignal span").textContent = celebrateAllClear ? "全关冲线" : "第 " + G.level.id + " 关通过";
+var celebrateAllClear = !isTutorialIndex(G.levelIndex) && G.levelIndex === LEVELS.length - 1;
+$("#finishSignal span").textContent = isTutorialIndex(G.levelIndex)
+? "新手引导完成"
+: (celebrateAllClear ? "本轮冲线" : (stageLabel(G.level) + "通过"));
 $("#finishSignal").classList.remove("segue");
 $("#finishSignal").classList.remove("hidden");
 endSprint();
@@ -2128,9 +2207,9 @@ Game3D.pulse(0xff4378,note.lane,0,true);
 }
 Platform.vibrate(18);
 var firstExample = G.level.tutorial && G.notes.find(function (candidate) {
-return candidate.type === note.type && candidate.action === note.action;
+return candidate.type === "obstacle";
 }) === note;
-if (!firstExample && (note.type === "obstacle" || !G.level.tutorial) && now >= G.invincibleUntil) {
+if (!firstExample && now >= G.invincibleUntil) {
 G.lives--;
 G.invincibleUntil = now + .60;
 }
@@ -2345,8 +2424,18 @@ G.reachedFinish = !!win;
 win = !!win && G.lives > 0;
 G.win = win;
 }
-G.clearScore = win ? Math.round((G.level.clearBonus || LEVEL_CLEAR_BONUS) * (G.revived ? .8 : 1)) : 0;
+var isTutRun = isTutorialIndex(G.levelIndex);
+var bonusBase = typeof G.level.clearBonus === "number" ? G.level.clearBonus : LEVEL_CLEAR_BONUS;
+G.clearScore = win ? Math.round(bonusBase * (G.revived ? .8 : 1)) : 0;
+if (isTutRun) {
+G.judgeScore = 0;
+G.obstacleScore = 0;
+G.itemScore = 0;
+G.clearScore = 0;
+G.score = 0;
+} else {
 G.score = G.judgeScore + G.obstacleScore + G.itemScore + G.clearScore;
+}
 var coins = Math.min(90, Math.max(0, Math.round(G.coinsEarned || 0)));
 if (win) coins = Math.max(30, coins);
 G.coinsEarned = coins;
@@ -2357,7 +2446,8 @@ G.notes.every(function (note) {
 return !note.action || (note.hit && note.grade === "perfect" && !note.missed);
 });
 var wasAllCleared = Platform.allCleared ? Platform.allCleared() : false;
-var recorded = Platform.recordLevelResult(G.levelIndex, G.score, !!win, coins, G.allPerfect);
+var settlementId = G.runId || ("run:" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10) + ":" + G.runSeq + ":" + G.levelIndex);
+var recorded = Platform.recordLevelResult(G.levelIndex, G.score, !!win, coins, G.allPerfect, settlementId);
 if (win && G.autoSegue) {
 hideDeathReview();
 G.finishing = false;
@@ -2366,13 +2456,28 @@ return startRun(1, true);
 GameAudio.stopSong();
 var levelResult = await recorded;
 if (levelResult && levelResult.firstClearBonus) G.coinsEarned += levelResult.firstClearBonus;
-G.totalScore = levelResult.total;
-G.newBest = levelResult.isLevelBest;
-G.justAllCleared = !!win && !wasAllCleared && !!levelResult.allCleared;
+G.isTutorialRun = !!(levelResult && levelResult.isTutorial);
+G.saveError = !!(levelResult && levelResult.saveError);
+G.roundScores = (levelResult && levelResult.roundScores) ? levelResult.roundScores : [0, 0, 0];
+G.roundTotal = (levelResult && typeof levelResult.roundTotal === "number") ? levelResult.roundTotal : 0;
+G.totalScore = (levelResult && typeof levelResult.total === "number") ? levelResult.total : 0;
+G.isRoundBest = !!(levelResult && levelResult.isRoundBest);
+G.roundCompleted = !!(levelResult && levelResult.roundCompleted);
+G.newBest = !!(levelResult && !levelResult.isTutorial && !levelResult.saveError && !levelResult.rejected && (levelResult.isRoundBest || levelResult.isLevelBest));
+G.justAllCleared = !!win && !wasAllCleared && !!(levelResult && levelResult.allCleared);
 renderResult(win);
 showScreen("result");
 hideDeathReview();
-if (win) autoSubmitScore();
+if (G.saveError) {
+var saveNote = $("#resultSubmitNote");
+if (saveNote) {
+saveNote.dataset.error = "true";
+saveNote.textContent = "本关进度暂未保存到本地（存储异常），点此重试保存";
+saveNote.classList.remove("hidden");
+}
+} else if (win && !G.isTutorialRun && !(levelResult && levelResult.rejected)) {
+autoSubmitScore();
+}
 G.finishing = false;
 }
 function pauseRun() {
@@ -2436,12 +2541,20 @@ handlePlatformError(err, "关注失败");
 }
 function handleShare() {
 var raceRank = G.race ? G.race.rank : 1;
+var rScores = Platform.getCurrentRoundScores ? Platform.getCurrentRoundScores() : [0, 0, 0];
+var rCleared = Platform.getCurrentRoundCleared ? Platform.getCurrentRoundCleared() : [false, false, false];
 RunPoster.open({
-stage: G.level.id, title: G.level.title, score: G.score, win: G.win, allPerfect: G.allPerfect,
-scores: Platform.state.levelBests.map(function (score, index) {
-return Platform.state.levelCleared[index] ? score : null;
-}),
-combo: G.maxCombo, grade: "#" + raceRank, outfit: outfitLabel(),
+stage: G.level.officialStage || 0,
+stageLabel: stageLabel(G.level),
+title: G.level.title,
+score: G.score,
+win: G.win,
+allPerfect: G.allPerfect,
+scores: [0, 1, 2].map(function (idx) { return rCleared[idx] ? rScores[idx] : null; }),
+roundTotal: G.roundTotal || (Platform.getCurrentRoundTotal ? Platform.getCurrentRoundTotal() : 0),
+combo: G.maxCombo,
+grade: "#" + raceRank,
+outfit: outfitLabel(),
 counts: [G.perfect, G.great, G.good, G.miss]
 });
 }
@@ -2454,17 +2567,34 @@ var seq = G.runSeq;
 try {
 var res = await Platform.submitScore(total);
 if (G.runSeq !== seq) return;
-G.submitted = true;
+var hasUnconfirmed = !!(Platform.hasPendingConfirm && Platform.hasPendingConfirm());
+var synced = !hasUnconfirmed && !!(res && ((res.online && res.saved !== false) || res.mocked || (res.local && res.saved !== false)));
+G.submitted = synced;
 var note = $("#resultSubmitNote");
 if (G.screen === "result") {
 if (note) {
+if (hasUnconfirmed || (res && res.online && res.saved === false)) {
+note.dataset.error = "true";
+note.textContent = (res && res.errorMessage) || "成绩已上传榜单，但本地确认状态保存失败，点此重试本地保存";
+note.classList.remove("hidden");
+} else if (Platform.isMiniTool() && !(res && res.online)) {
+note.dataset.error = "true";
+note.textContent = (res && res.errorMessage) || "当前客户端暂不支持线上榜单同步，成绩已保存本机";
+note.classList.remove("hidden");
+} else if (res && res.saved === false && res.errorMessage) {
+note.dataset.error = "true";
+note.textContent = res.errorMessage;
+note.classList.remove("hidden");
+} else {
 delete note.dataset.error;
 note.classList.add("hidden");
+}
 }
 refreshResultRankCard(seq, G.win, G.resultTargetIndex, total);
 }
 if (G.screen === "rank") refreshRank();
 } catch (err) {
+G.submitted = false;
 var failNote = $("#resultSubmitNote");
 if (failNote && G.screen === "result" && G.totalScore === total) {
 failNote.dataset.error = "true";
@@ -2483,21 +2613,25 @@ else if (code === 1005) toast("榜单暂时打不开，稍后再试");
 else toast(fallback || "暂时无法完成，请稍后再试");
 }
 function toggleMute() {
-Platform.state.settings.muted = !Platform.state.settings.muted;
-GameAudio.setMuted(Platform.state.settings.muted);
-Platform.save();
+var nextMuted = !Platform.state.settings.muted;
+Platform.state.settings.muted = nextMuted;
+GameAudio.setMuted(nextMuted);
+if (Platform.setSetting) Platform.setSetting("muted", nextMuted);
+else Platform.save();
 syncSettings();
-if (!stage2 || G.screen !== "lobby") toast(Platform.state.settings.muted ? "已静音" : "音频已开启");
+if (!stage2 || G.screen !== "lobby") toast(nextMuted ? "已静音" : "音频已开启");
 }
 function toggleRender3d() {
 if (!(global.Game3D && Game3D.isAvailable())) {
 toast("当前环境不支持 WebGL，继续用 2D 画面");
 return;
 }
-Platform.state.settings.render3d = Platform.state.settings.render3d === false;
-Platform.save();
+var next3d = Platform.state.settings.render3d === false;
+Platform.state.settings.render3d = next3d;
+if (Platform.setSetting) Platform.setSetting("render3d", next3d);
+else Platform.save();
 syncSettings();
-toast(Platform.state.settings.render3d ? "已开启 3D 画面" : "已切回 2D 画面");
+toast(next3d ? "已开启 3D 画面" : "已切回 2D 画面");
 }
 function resetProgress() {
 if (!global.confirm("重置本地金币、最佳成绩和已购外观？")) return;
@@ -2580,16 +2714,31 @@ if (name === "settings") syncSettings();
 }
 function updateLobby() {
 var total = Platform.getTotalScore ? Platform.getTotalScore() : (Platform.state.best || 0);
-var cleared = Platform.clearedCount ? Platform.clearedCount() : 0;
+var tutCleared = Platform.isTutorialCleared ? Platform.isTutorialCleared() : !!Platform.state.levelCleared[0];
+var midRound = Platform.isMidRound ? Platform.isMidRound() : false;
 var next = Platform.nextLevel();
 var allCleared = Platform.allCleared ? Platform.allCleared() : false;
-$("#startBtn").textContent = allCleared
-? "再冲一轮（从第 1 关）"
-: (next ? ("挑战第 " + (next + 1) + " 关") : "开始第 1 关");
+var officialCount = global.OFFICIAL_COUNT || 3;
+var officialStart = global.OFFICIAL_START || 1;
+var nextOfficial = Math.max(1, next - officialStart + 1);
+var roundTotal = Platform.getCurrentRoundTotal ? Platform.getCurrentRoundTotal() : 0;
+if (!tutCleared) {
+$("#startBtn").textContent = "开始新手引导";
+} else if (midRound) {
+$("#startBtn").textContent = "继续第 " + nextOfficial + " 关（本轮 " + formatScore(roundTotal) + " 分）";
+} else if (total > 0 || allCleared) {
+$("#startBtn").textContent = "再来一轮（从第 1 关）";
+} else {
+$("#startBtn").textContent = "开始冲榜（第 1 关）";
+}
 $("#lobbyBest").textContent = formatScore(total);
 $("#lobbyCoins").textContent = formatScore(Platform.state.coins);
 var clearedEl = $("#lobbyCleared");
-if (clearedEl) clearedEl.textContent = (allCleared ? LEVELS.length : (next + 1)) + "/" + LEVELS.length;
+if (clearedEl) {
+if (!tutCleared) clearedEl.textContent = "新手引导";
+else if (midRound) clearedEl.textContent = "第 " + nextOfficial + "/" + officialCount + " 关";
+else clearedEl.textContent = allCleared ? ("正式 " + officialCount + "/" + officialCount + " 关") : ("第 1/" + officialCount + " 关");
+}
 }
 function renderLevelList() {
 var list = $("#levelList");
@@ -2599,18 +2748,20 @@ var levelsTotal = $("#levelsTotal");
 if (levelsTotal) levelsTotal.textContent = formatScore(total);
 var note = $("#levelsNote");
 if (note) {
-note.textContent = Platform.allCleared() ? "四关已通关，选择一关刷新最佳。" : "通关后解锁下一关。";
+note.textContent = Platform.allCleared() ? "正式 3 关已解锁，每轮从第 1 关连跑冲榜。" : "完成新手引导后开启正式 3 关连跑冲榜。";
 }
 list.innerHTML = LEVELS.map(function (level, index) {
 var cleared = Platform.state.levelCleared[index];
 var unlocked = Platform.isLevelUnlocked(index);
 var status = unlocked ? "可挑战" : "待解锁";
 if (cleared) status = Platform.state.levelPerfect[index] ? "全完美" : "已通关";
+var badge = level.tutorial ? "引导" : ("0" + (level.officialStage || index));
+var bestNote = (!level.tutorial && cleared) ? '<small>' + formatScore(Platform.getLevelBest(index)) + ' 分</small>' : "";
 return '<button class="level-card" type="button" data-level="' + index + '"' + (unlocked ? "" : " disabled") + '>' +
-'<span class="level-no">0' + level.id + '</span>' +
+'<span class="level-no">' + badge + '</span>' +
 '<span class="level-info"><b>' + escapeHtml(level.title) + '</b><small>' +
 escapeHtml(level.songTitle || level.difficulty) + ' · ' + level.bpm + ' BPM</small></span>' +
-'<span class="level-status">' + status + (cleared ? '<small>' + formatScore(Platform.getLevelBest(index)) + ' 分</small>' : "") + '</span></button>';
+'<span class="level-status">' + status + bestNote + '</span></button>';
 }).join("");
 }
 function updateEnvBadge() {
@@ -2701,8 +2852,17 @@ digits.textContent = "";
 } else digits.textContent = String(G.combo);
 $("#hudCoins").textContent = formatScore(Platform.state.coins);
 var hudLevel = $("#hudLevel");
-if (dual && hudLevel) hudLevel.textContent = "0" + G.level.id + " · " + G.level.bpm + " BPM";
-else if (hudLevel) hudLevel.textContent = "0" + (G.levelIndex + 1) + "/0" + LEVELS.length;
+if (hudLevel) {
+if (isTutorialIndex(G.levelIndex)) {
+hudLevel.textContent = dual ? ("新手引导 · " + G.level.bpm + " BPM") : "新手引导";
+} else {
+var oStage = G.level.officialStage || G.levelIndex;
+var oCount = global.OFFICIAL_COUNT || 3;
+hudLevel.textContent = dual
+? ("0" + oStage + " · " + G.level.bpm + " BPM")
+: ("0" + oStage + "/0" + oCount);
+}
+}
 var info = comboInfoFor(G.combo);
 var mult = currentMultiplier(G.songTime);
 var multEl = $("#comboMult");
@@ -2814,15 +2974,26 @@ badge.textContent = "当前总分";
 if (nextEl) nextEl.textContent = formatScore(myScore) + " 分";
 }
 var focusIdx = targetIndex >= 0 ? targetIndex : G.levelIndex;
-var focusLvl = LEVELS[focusIdx] || LEVELS[0];
-var prevBest = Platform.state.levelBests[focusIdx] || 0;
-var nextPotential = STAGE_POTENTIAL[focusIdx] || 80000;
-var nextGain = Math.max(0, nextPotential - prevBest);
-var projectedTotal = myScore + nextGain;
-var isLoopBack = win && G.levelIndex === LEVELS.length - 1 && focusIdx === 0;
+var focusLvl = LEVELS[focusIdx] || LEVELS[1] || LEVELS[0];
+var officialStart = global.OFFICIAL_START || 1;
+var isLoopBack = win && G.levelIndex === LEVELS.length - 1 && focusIdx === officialStart;
+var roundTotalNow = typeof G.roundTotal === "number" ? G.roundTotal : (Platform.getCurrentRoundTotal ? Platform.getCurrentRoundTotal() : 0);
+var roundMaxPotential = (STAGE_POTENTIAL[1] || 82000) + (STAGE_POTENTIAL[2] || 106000) + (STAGE_POTENTIAL[3] || 157000);
+var projectedTotal;
+if (isLoopBack) {
+projectedTotal = Math.max(myScore, roundMaxPotential);
+} else if (win && !isTutorialIndex(G.levelIndex)) {
+var remaining = 0;
+for (var ri = focusIdx; ri < LEVELS.length; ri += 1) remaining += (STAGE_POTENTIAL[ri] || 80000);
+projectedTotal = Math.max(myScore, roundTotalNow + remaining);
+} else {
+projectedTotal = Math.max(myScore, roundTotalNow + (STAGE_POTENTIAL[focusIdx] || 80000));
+}
+var nextGain = Math.max(0, projectedTotal - myScore);
+var focusStageNum = focusLvl.officialStage || 1;
 var verb = isLoopBack
-? "从第 1 关再冲一轮刷高分"
-: (win ? ("挑战第 " + focusLvl.id + " 关拿满分") : ("过关并冲第 " + focusLvl.id + " 关满分"));
+? "从第 1 关再来一轮刷高分"
+: (win ? ("挑战第 " + focusStageNum + " 关冲高分") : ("过关并冲第 " + focusStageNum + " 关高分"));
 if (nextGain > 0 && isGlobal && entries.length) {
 var projRank = 1 + entries.filter(function (e) { return !e.isMe && e.score > projectedTotal; }).length;
 if (my.status === "EXACT" && my.rank && projRank < my.rank && projRank <= 100) {
@@ -2834,12 +3005,18 @@ rankLine.innerHTML = verb + "，可将榜首优势再扩大 <strong>+" + formatS
 } else if ((my.status === "OVER_LIMIT" || !my.rank) && projRank <= 100 && (board.cutoff100 == null || projectedTotal > board.cutoff100)) {
 rankLine.innerHTML = verb + "（+" + shortK(nextGain) + "），预计直接冲进前 100 → 第 <strong>" + projRank + "</strong> 名";
 } else {
-rankLine.innerHTML = verb + "，预计总分再涨 <strong>+" + formatScore(nextGain) + " 分</strong>";
+rankLine.innerHTML = verb + "，预计轮次总分再涨 <strong>+" + formatScore(nextGain) + " 分</strong>";
 }
 } else if (nextGain > 0) {
-rankLine.innerHTML = verb + "，预计总分冲至 <strong>" + formatScore(projectedTotal) + "</strong>（+" + shortK(nextGain) + "）";
+rankLine.innerHTML = verb + "，预计本轮总分冲至 <strong>" + formatScore(projectedTotal) + "</strong>（+" + shortK(nextGain) + "）";
+} else if (!win && !isTutorialIndex(G.levelIndex)) {
+rankLine.innerHTML = (roundTotalNow > 0
+? ("本轮已累计 <strong>" + formatScore(roundTotalNow) + " 分</strong> · ")
+: "本轮暂未得分 · ") + "再试第 " + focusStageNum + " 关继续冲分";
+} else if (win && !isLoopBack && !isTutorialIndex(G.levelIndex)) {
+rankLine.innerHTML = "本轮累计 <strong>" + formatScore(roundTotalNow) + " 分</strong> · 继续挑战第 " + focusStageNum + " 关冲高分";
 } else {
-rankLine.innerHTML = "四关累计 <strong>" + formatScore(myScore) + " 分</strong> · 从第 1 关再冲一轮刷新纪录";
+rankLine.innerHTML = "单轮最高 <strong>" + formatScore(myScore) + " 分</strong> · 从第 1 关再来一轮刷新纪录";
 }
 if (chaseLine) {
 var behind = null;
@@ -2849,7 +3026,7 @@ behind = entries.find(function (e) { return e.rank === my.rank + 1 && !e.isMe; }
 if (behind) {
 var lead = Math.max(0, myScore - behind.score);
 var nextTip = win && targetIndex >= 0
-? ("，打第 " + focusLvl.id + " 关拉开差距稳住名次")
+? (isLoopBack ? "，再来一轮拉开差距稳住名次" : ("，打第 " + focusStageNum + " 关拉开差距稳住名次"))
 : "，再冲高分稳住名次";
 chaseLine.innerHTML = "仅领先第 " + behind.rank + " 名 <strong>" + formatScore(lead) + " 分</strong>" + nextTip;
 chaseLine.hidden = false;
@@ -2861,31 +3038,51 @@ chaseLine.hidden = true;
 }
 async function refreshResultRankCard(seq, win, targetIndex, total) {
 if (!Platform.getRankBoard) return;
+var reqId = ++resultRankReqSeq;
 try {
 var board = await Platform.getRankBoard("all");
-if (G.runSeq !== seq || G.screen !== "result") return;
+if (G.runSeq !== seq || reqId !== resultRankReqSeq || G.screen !== "result") return;
 applyResultRankCard(board, win, targetIndex, total);
 } catch (err) {
 }
 }
 function renderResult(win) {
 var level = G.level || LEVELS[G.levelIndex] || LEVELS[0];
+var isTutorial = isTutorialIndex(G.levelIndex);
+var officialStart = global.OFFICIAL_START || 1;
+var officialCount = global.OFFICIAL_COUNT || 3;
 var total = G.totalScore || (Platform.getTotalScore ? Platform.getTotalScore() : 0);
-var cleared = Platform.clearedCount ? Platform.clearedCount() : 0;
-var allCleared = Platform.allCleared ? Platform.allCleared() : false;
-var finalStage = G.levelIndex === LEVELS.length - 1;
-var isAllClearScreen = allCleared && (finalStage || G.justAllCleared);
-var heading = win ? (isAllClearScreen ? "四关通关" : "第 " + level.id + " 关通关") : "第 " + level.id + " 关未完赛";
-$("#resultTitle").textContent = heading + (G.allPerfect ? " · 全完美" : "");
+var roundScores = G.roundScores || (Platform.getCurrentRoundScores ? Platform.getCurrentRoundScores() : [0, 0, 0]);
+var roundTotal = typeof G.roundTotal === "number" ? G.roundTotal : (Platform.getCurrentRoundTotal ? Platform.getCurrentRoundTotal() : 0);
+var finalStage = !isTutorial && G.levelIndex === LEVELS.length - 1;
+var oStage = level.officialStage || 0;
+var heading;
+if (isTutorial) {
+heading = win ? "新手引导完成" : "新手引导未完成";
+} else if (win) {
+heading = finalStage ? "本轮 3 关通关" : ("第 " + oStage + " 关通关");
+} else {
+heading = "第 " + oStage + " 关未完赛";
+}
+$("#resultTitle").textContent = heading + (win && !isTutorial && G.allPerfect ? " · 全完美" : "");
 $("#resultScore").textContent = formatScore(G.score);
 $("#resultSong").textContent = level.title;
-$("#resultGrade").parentElement.classList.toggle("hidden", !win);
+$("#resultGrade").parentElement.classList.toggle("hidden", !win || isTutorial);
 var gap = $("#resultGap");
 gap.classList.toggle("hidden", win);
 if (!win) gap.textContent = runFeedback(level);
 var detail = $("#courseScores");
 detail.hidden = !win;
-if (win) detail.textContent = "本关得分 · 四关累计最佳 " + formatScore(total);
+if (win) {
+if (isTutorial) {
+detail.textContent = "引导关不计入总分 · 接下来进入正式 3 关冲榜";
+} else if (finalStage) {
+detail.textContent = "本轮总分 " + formatScore(roundTotal) + "（关1 " + formatScore(roundScores[0]) +
+" + 关2 " + formatScore(roundScores[1]) + " + 关3 " + formatScore(roundScores[2]) + "）";
+} else {
+detail.textContent = "本关得分 · 本轮已累计 " + formatScore(roundTotal) + " 分（第 " + oStage + "/" + officialCount + " 关）";
+}
+}
 var detailsEl = $("#resultDetails");
 if (detailsEl) detailsEl.open = false;
 $("#resultJudge").textContent = formatScore(G.judgeScore);
@@ -2898,13 +3095,24 @@ $("#resultGood").textContent = String(G.good);
 $("#resultMiss").textContent = String(G.miss);
 $("#resultCoins").textContent = formatScore(G.coinsEarned);
 $("#resultTotalCoins").textContent = formatScore(Platform.state.coins);
-$("#resultTotal").textContent = "四关总积分 " + formatScore(total) + " · 已通关 " + cleared + "/" + LEVELS.length;
+if (isTutorial) {
+$("#resultTotal").textContent = "正式 3 关单轮总分计入全网总分榜";
+} else if (finalStage && win) {
+$("#resultTotal").textContent = "历史最高单轮总分 " + formatScore(total) + " · 本轮已完赛";
+} else {
+$("#resultTotal").textContent = "历史最高单轮总分 " + formatScore(total) + " · 本轮进度 " + oStage + "/" + officialCount;
+}
 var raceRank = G.race ? G.race.rank : 3;
-var hasNext = win && !finalStage;
-var targetIndex = win ? (hasNext ? G.levelIndex + 1 : 0) : -1;
+var hasNextOfficial = win && !isTutorial && !finalStage;
+var tutorialTarget = Platform.isMidRound && Platform.isMidRound() ? Platform.nextLevel() : officialStart;
+var targetIndex = win ? (isTutorial ? tutorialTarget : (hasNextOfficial ? G.levelIndex + 1 : officialStart)) : -1;
 G.resultTargetIndex = targetIndex;
+var tierBox = $("#resultTierBox");
+if (tierBox) tierBox.classList.toggle("hidden", isTutorial);
+if (!isTutorial) {
 applyResultRankCard({ source: "local", entries: [], myRank: { status: "NO_SCORE", rank: null, score: total } }, win, targetIndex, total);
 refreshResultRankCard(G.runSeq, win, targetIndex, total);
+}
 var showPrimaryNext = win && targetIndex >= 0;
 var nextBtn = $("#nextLevelBtn");
 var replayBtn = $("#replayBtn");
@@ -2918,33 +3126,28 @@ var lobbyBtn = $("#resultLobbyBtn");
 nextBtn.classList.toggle("hidden", !showPrimaryNext);
 if (showPrimaryNext) {
 nextBtn.dataset.targetLevel = String(targetIndex);
-nextBtn.textContent = hasNext
-? ("挑战第 " + (level.id + 1) + " 关 →")
-: "从第 1 关再冲高分 →";
+if (isTutorial) {
+var tutStage = Math.max(1, targetIndex - officialStart + 1);
+nextBtn.textContent = (tutStage > 1 ? ("继续正式第 " + tutStage + " 关 →") : "开始正式第 1 关 →");
+} else if (hasNextOfficial) {
+nextBtn.textContent = "挑战第 " + (oStage + 1) + " 关 →";
+} else {
+nextBtn.textContent = "再来一轮（从第 1 关） →";
+}
 } else {
 delete nextBtn.dataset.targetLevel;
 }
-if (win && topActions && shareBtn.parentNode !== topActions) {
+if (win && !isTutorial && topActions && shareBtn.parentNode !== topActions) {
 shareBtn.className = "result-top-link top-share";
 shareBtn.textContent = "分享";
 topActions.insertBefore(shareBtn, lobbyBtn);
 }
 levelsBtn.classList.add("hidden");
-if (win && !finalStage) {
-replayBtn.className = "";
-replayBtn.textContent = "重跑本关";
-replayBtn.classList.remove("hidden");
-shareBtn.classList.remove("hidden");
-rankBtn.classList.remove("hidden");
-rankBtn.textContent = "总分榜 ›";
-if (homeBtn) homeBtn.classList.add("hidden");
-if (lobbyBtn) lobbyBtn.classList.remove("hidden");
-if (subRow) subRow.classList.remove("single-btn");
-} else if (win && finalStage) {
+if (win) {
 replayBtn.classList.add("hidden");
-shareBtn.classList.remove("hidden");
+shareBtn.classList.toggle("hidden", isTutorial);
 rankBtn.classList.remove("hidden");
-rankBtn.textContent = "查看总分榜";
+rankBtn.textContent = finalStage ? "查看总分榜" : "总分榜 ›";
 if (homeBtn) homeBtn.classList.remove("hidden");
 if (lobbyBtn) lobbyBtn.classList.add("hidden");
 if (subRow) subRow.classList.remove("single-btn");
@@ -3247,46 +3450,35 @@ if (G.screen === "shop") renderShop();
 }
 async function refreshRank() {
 var seq = ++rankReqSeq;
-var period = rankPeriod === "day" ? "day" : "all";
-$$("#rankTabs button").forEach(function (btn) {
-btn.setAttribute("aria-selected", String(btn.dataset.period === period));
-});
 var list = $("#rankList");
 var sub = $("#rankSub");
 var sticky = $("#rankMy");
+var officialCount = global.OFFICIAL_COUNT || 3;
 if (sub) {
-sub.textContent = period === "day"
-? "每日 00:00（北京时间）刷新 · 全网前 100 名"
-: "全网前 100 名 · 四关最高分累计";
+sub.textContent = "全网前 100 名 · 正式 " + officialCount + " 关单轮最高总分";
 }
-var board = Platform.getRankBoard ? await Platform.getRankBoard(period) : {
-period: period, source: "local", entries: await Platform.getRankList(period),
-myRank: await Platform.getMyRank(period), cutoff100: null
+var board = Platform.getRankBoard ? await Platform.getRankBoard("all") : {
+period: "all", source: "local", entries: await Platform.getRankList("all"),
+myRank: await Platform.getMyRank("all"), cutoff100: null
 };
 if (seq !== rankReqSeq) return;
 var entries = board.entries || [];
 var my = board.myRank || { status: "NO_SCORE", rank: null, score: 0 };
-var myScore = Math.max(0, my.score || (period === "all" ? Platform.getTotalScore() : 0));
+var myScore = Math.max(0, my.score || Platform.getTotalScore());
 var myAvatar = rankAvatarFor("me:" + (Platform.state.equipped || "runner"));
 if (sub) {
 if (board.source === "error") {
 sub.textContent = board.errorMessage || "榜单暂时无法加载";
 } else if (board.source === "local") {
-sub.textContent = period === "day"
-? "每日 00:00（北京时间）刷新 · 本机记录（上传小工具后自动展示全网前 100 名）"
-: "本机记录 · 四关最高分累计（上传小工具后自动展示全网前 100 名）";
+sub.textContent = "本机记录 · 正式 " + officialCount + " 关单轮最高总分（上传小工具后自动展示全网前 100 名）";
 } else {
-sub.textContent = period === "day"
-? "每日 00:00（北京时间）刷新 · 全网前 100 名"
-: "全网前 100 名 · 四关最高分累计";
+sub.textContent = "全网前 100 名 · 正式 " + officialCount + " 关单轮最高总分";
 }
 }
 if (board.source === "error") {
 list.innerHTML = '<p class="hint">' + escapeHtml(board.errorMessage || "榜单暂不可用，请稍后重试") + '</p>';
 } else if (!entries.length) {
-list.innerHTML = '<p class="hint">' + (period === "day"
-? "今日（北京时间）暂无上榜成绩，过完任意关即可抢占今日榜首！"
-: "通关第 1 关即可入榜，向全网前 100 名发起冲击！") + '</p>';
+list.innerHTML = '<p class="hint">通过正式第 1 关即可入榜，向全网前 100 名发起冲击！</p>';
 } else {
 list.innerHTML = entries.map(function (entry) {
 var topClass = entry.rank <= 3 ? " top-" + entry.rank : "";
@@ -3313,7 +3505,7 @@ var scoreText = myScore > 0 ? formatScore(myScore) : "--";
 if (my.status === "EXACT" && my.rank && my.rank <= 100) {
 topLine = "我的排名 · 第 " + my.rank + " 名";
 if (my.rank === 1) {
-subLine = "当前榜首！继续刷高四关总分稳固第 1";
+subLine = "当前榜首！继续刷高正式 3 关单轮总分稳固第 1";
 } else {
 var above = entries.find(function (e) { return e.rank === my.rank - 1; });
 subLine = above
@@ -3331,10 +3523,13 @@ var gap100 = board.cutoff100 != null ? Math.max(1, board.cutoff100 - myScore) : 
 topLine = "500+ 名 · 差一点还要再努力";
 subLine = gap100
 ? ("距第 100 名上榜线差 <strong>" + formatScore(gap100) + "</strong> 分，继续闯关冲榜")
-: "继续闯关累计总分，向全网前 100 名发起冲击";
+: "继续闯关累计轮次总分，向全网前 100 名发起冲击";
+} else if (my.status === "UNAVAILABLE") {
+topLine = "个人名次暂不可用";
+subLine = escapeHtml(my.errorMessage || "总榜已加载，请稍后刷新查看个人排名");
 } else {
 topLine = "暂未上榜 · 差一点还要再努力";
-subLine = "已通关 " + Platform.clearedCount() + "/" + LEVELS.length + " 关 · 过关即可冲刺前 100 名";
+subLine = "已通关 " + Platform.clearedCount() + "/" + officialCount + " 关 · 通过正式第 1 关即可入榜";
 }
 sticky.innerHTML =
 '<img class="rank-avatar" src="' + myAvatar + '" alt="我" width="36" height="36">' +

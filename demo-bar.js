@@ -33,35 +33,32 @@
   function writeRawState(patch) {
     var cur = readRawState();
     Object.keys(patch).forEach(function (k) { cur[k] = patch[k]; });
+    cur.rev = (Number(cur.rev) || 0) + 1;
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(cur)); } catch (e) {}
     return cur;
   }
 
   function ensureInfiniteCoins() {
-    var st = readRawState();
-    if (typeof st.coins !== "number" || st.coins < 500000) {
-      writeRawState({ coins: 999999 });
-    }
-    if (window.Platform && window.Platform.state && window.Platform.state.coins < 500000) {
-      window.Platform.state.coins = 999999;
-      if (typeof window.Platform.addCoins === "function") {
-        window.Platform.addCoins(0);
+    if (window.Platform && window.Platform.state) {
+      if (window.Platform.state.coins < 500000 && typeof window.Platform.addCoins === "function") {
+        window.Platform.addCoins(999999 - (window.Platform.state.coins || 0));
       }
-    }
-    var coinEl = document.getElementById("lobbyCoins") || document.getElementById("shopCoins");
-    if (coinEl && window.Platform && window.Platform.state) {
       var lc = document.getElementById("lobbyCoins");
       var sc = document.getElementById("shopCoins");
       if (lc) lc.textContent = String(window.Platform.state.coins);
       if (sc) sc.textContent = Number(window.Platform.state.coins || 0).toLocaleString("en-US") + " 金币";
+      return;
+    }
+    var st = readRawState();
+    if (typeof st.coins !== "number" || st.coins < 500000) {
+      writeRawState({ coins: 999999 });
     }
   }
 
-  // Ensure coins exist BEFORE platform.js loads its state if script runs early, and keep topped up after
-  ensureInfiniteCoins();
-
-  var mockEnabled = localStorage.getItem(MOCK_FLAG_KEY) === "1" || location.search.indexOf("mockRank=1") >= 0;
-  var mockSubmitted = { all: 0, day: 0 };
+  // Default mock Top-100 Total Score leaderboard ON for preview-round (toggleable in demo panel)
+  var storedMockFlag = localStorage.getItem(MOCK_FLAG_KEY);
+  var mockEnabled = location.search.indexOf("mockRank=0") >= 0 ? false : (storedMockFlag !== "0");
+  var mockSubmitted = 0;
   var MOCK_NAMES = [
     "晴空轮滑手","街区拍点王","橘子汽水","夜猫滑行者","霓虹冲刺","风车少年","像素节拍","可乐加冰",
     "薄荷糖滑手","晚风追光","闪电直排轮","星尘快闪","草莓布丁","电音小熊","白日梦想家","城市漫游者",
@@ -69,12 +66,12 @@
   ];
 
   function buildMockBoard(period, totalScore) {
-    var baseMax = period === "day" ? 215000 : 285000;
-    var step = period === "day" ? 1350 : 1800;
-    var myScore = Math.max(Number(totalScore) || 0, mockSubmitted[period] || 0);
+    var baseMax = 328000;
+    var step = 2150;
+    var myScore = Math.max(Number(totalScore) || 0, mockSubmitted || 0);
     var entries = [];
     for (var i = 0; i < 100; i += 1) {
-      var sc = Math.max(12000, baseMax - i * step - ((i * 73) % 420));
+      var sc = Math.max(45000, baseMax - i * step - ((i * 73) % 420));
       var nick = MOCK_NAMES[i % MOCK_NAMES.length] + (i >= MOCK_NAMES.length ? ("#" + (i + 1)) : "");
       entries.push({ rank: i + 1, nickname: nick, score: sc, isMe: false });
     }
@@ -91,12 +88,11 @@
         }
       }
       if (!inserted) {
-        var estRank = 101 + Math.max(0, Math.round((entries[99].score - myScore) / 600));
-        myRank = { status: "OUT_OF_RANGE", rank: estRank, score: myScore };
+        myRank = { status: "OVER_LIMIT", rank: null, score: myScore };
       }
     }
     return {
-      period: period,
+      period: "all",
       source: "online",
       entries: entries,
       myRank: myRank,
@@ -109,12 +105,11 @@
       window.__DEBUG_RANK_PROVIDER = {
         submitScore: function (val) {
           var v = Math.max(0, Math.round(Number(val) || 0));
-          mockSubmitted.all = Math.max(mockSubmitted.all, v);
-          mockSubmitted.day = Math.max(mockSubmitted.day, v);
-          return Promise.resolve({ ok: true, mocked: true, score: v });
+          mockSubmitted = Math.max(mockSubmitted, v);
+          return Promise.resolve({ ok: true, saved: true, mocked: true, score: v });
         },
         getRankBoard: function (period, totalScore) {
-          return Promise.resolve(buildMockBoard(period, totalScore));
+          return Promise.resolve(buildMockBoard("all", totalScore));
         }
       };
     } else {
@@ -140,14 +135,58 @@
     location.reload();
   }
 
-  function resetToStage1() {
+  function resetToTutorial() {
     writeRawState({
       coins: 999999,
+      tutorialCleared: false,
+      roundId: 1,
+      roundScores: [0, 0, 0],
+      roundCleared: [false, false, false],
+      roundCompleted: false,
+      bestRoundTotal: 0,
+      bestRoundScores: [0, 0, 0],
       levelCleared: [false, false, false, false],
       levelBests: [0, 0, 0, 0],
       levelPerfect: [false, false, false, false],
       unlockedThrough: 0,
-      totalBest: 0
+      totalBest: 0,
+      best: 0,
+      scores: [],
+      recentSettlements: [],
+      settledDigests: [],
+      settlementSeq: 0,
+      evictedBeforeSeq: 0,
+      lastSubmit: 0,
+      pendingSubmitScore: 0,
+      onlineConfirmedScore: 0
+    });
+    location.reload();
+  }
+
+  function skipToOfficialStage1() {
+    writeRawState({
+      coins: 999999,
+      tutorialCleared: true,
+      roundId: 1,
+      roundScores: [0, 0, 0],
+      roundCleared: [false, false, false],
+      roundCompleted: false,
+      bestRoundTotal: 0,
+      bestRoundScores: [0, 0, 0],
+      levelCleared: [true, false, false, false],
+      levelBests: [0, 0, 0, 0],
+      levelPerfect: [false, false, false, false],
+      unlockedThrough: 1,
+      totalBest: 0,
+      best: 0,
+      scores: [],
+      recentSettlements: [],
+      settledDigests: [],
+      settlementSeq: 0,
+      evictedBeforeSeq: 0,
+      lastSubmit: 0,
+      pendingSubmitScore: 0,
+      onlineConfirmedScore: 0
     });
     location.reload();
   }
@@ -158,7 +197,7 @@
     style.textContent = [
       "#br-demo-wrap{position:fixed;left:10px;bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:9999;font-family:-apple-system,BlinkMacSystemFont,'PingFang SC',sans-serif;user-select:none;-webkit-user-select:none;}",
       "#br-demo-toggle{display:inline-flex;align-items:center;gap:5px;background:rgba(15,23,42,.82);color:#fff;border:1px solid rgba(255,255,255,.25);border-radius:999px;padding:7px 12px;font-size:12px;font-weight:700;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);box-shadow:0 4px 14px rgba(0,0,0,.28);cursor:pointer;}",
-      "#br-demo-panel{display:none;margin-bottom:8px;width:222px;background:rgba(15,23,42,.92);color:#fff;border:1px solid rgba(255,255,255,.2);border-radius:14px;padding:10px;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);box-shadow:0 10px 28px rgba(0,0,0,.38);}",
+      "#br-demo-panel{display:none;margin-bottom:8px;width:236px;background:rgba(15,23,42,.92);color:#fff;border:1px solid rgba(255,255,255,.2);border-radius:14px;padding:10px;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);box-shadow:0 10px 28px rgba(0,0,0,.38);}",
       "#br-demo-wrap.open #br-demo-panel{display:block;}",
       ".br-demo-title{font-size:11px;color:#93c5fd;font-weight:700;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;}",
       ".br-demo-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px;}",
@@ -179,8 +218,11 @@
     wrap.id = "br-demo-wrap";
     wrap.innerHTML = [
       '<div id="br-demo-panel">',
-      '  <div class="br-demo-title"><span>体验试玩工具（全解锁+无限币）</span><span style="opacity:.7">v7.3</span></div>',
+      '  <div class="br-demo-title"><span>体验试玩工具（全解锁+无限币）</span><span style="opacity:.7">v7.4</span></div>',
       '  <div class="br-demo-grid">',
+      '    <button class="br-demo-btn full" data-act="resetTut">' + ico("icons/demo-flag.svg") + '<span>从 18.6s 新手引导开始</span></button>',
+      '    <button class="br-demo-btn full" data-act="skipOfficial">' + ico("icons/demo-flag.svg") + '<span>跳过引导·直打正式第 1 关</span></button>',
+      '    <button class="br-demo-btn full ' + (mockEnabled ? 'on' : '') + '" data-act="mock">' + ico("icons/demo-trophy.svg") + '<span>模拟 100 人总分榜：' + (mockEnabled ? '已开' : '已关') + '</span></button>',
       '    <button class="br-demo-btn gold full" data-act="unicorn">' + ico("assets/icons/theme-unicorn.svg") + '<span>满装·星糖独角兽</span></button>',
       '    <button class="br-demo-btn" data-act="dino">' + ico("assets/icons/theme-dino.svg") + '<span>暴龙崽崽</span></button>',
       '    <button class="br-demo-btn" data-act="capybara">' + ico("assets/icons/theme-capybara.svg") + '<span>卡皮巴拉</span></button>',
@@ -190,8 +232,6 @@
       '    <button class="br-demo-btn" data-act="street">' + ico("assets/icons/theme-street.svg") + '<span>晴空街头</span></button>',
       '    <button class="br-demo-btn" data-act="none">' + ico("icons/demo-reset.svg") + '<span>卸下装备</span></button>',
       '    <button class="br-demo-btn" data-act="coins">' + ico("icons/demo-coin.svg") + '<span>补满金币</span></button>',
-      '    <button class="br-demo-btn full" data-act="reset1">' + ico("icons/demo-flag.svg") + '<span>重置回第 1 关（保留穿搭）</span></button>',
-      '    <button class="br-demo-btn full ' + (mockEnabled ? 'on' : '') + '" data-act="mock">' + ico("icons/demo-trophy.svg") + '<span>模拟 100 人全网榜：' + (mockEnabled ? '已开' : '已关') + '</span></button>',
       '  </div>',
       '</div>',
       '<button id="br-demo-toggle" type="button">' + ico("icons/demo-tools.svg") + '<span>体验工具</span></button>'
@@ -211,18 +251,18 @@
       var act = btn.getAttribute("data-act");
       if (THEME_LOADOUTS[act]) equipPreset(act);
       else if (act === "none") equipPreset("");
-      else if (act === "coins") { writeRawState({ coins: 999999 }); ensureInfiniteCoins(); location.reload(); }
-      else if (act === "reset1") resetToStage1();
+      else if (act === "coins") { ensureInfiniteCoins(); location.reload(); }
+      else if (act === "resetTut") resetToTutorial();
+      else if (act === "skipOfficial") skipToOfficialStage1();
       else if (act === "mock") {
         mockEnabled = !mockEnabled;
         localStorage.setItem(MOCK_FLAG_KEY, mockEnabled ? "1" : "0");
         applyMockHook();
         btn.classList.toggle("on", mockEnabled);
-        btn.innerHTML = ico("icons/demo-trophy.svg") + '<span>模拟 100 人全网榜：' + (mockEnabled ? "已开" : "已关") + '</span>';
+        btn.innerHTML = ico("icons/demo-trophy.svg") + '<span>模拟 100 人总分榜：' + (mockEnabled ? "已开" : "已关") + '</span>';
       }
     });
 
-    // Auto-hide floating button during active gameplay so it never interferes with touch/swipe
     setInterval(function () {
       ensureInfiniteCoins();
       var hud = document.getElementById("hud");
