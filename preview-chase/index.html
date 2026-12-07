@@ -158,6 +158,7 @@
         </div>
         <div class="result-hero">
           <div class="result-score-col">
+            <div id="resultScoreLabel" class="result-score-label">本关得分</div>
             <div class="score-big" id="resultScore">0</div>
             <div id="courseScores" hidden></div>
             <div id="resultGap" class="result-gap hidden"></div>
@@ -166,6 +167,7 @@
             <span id="resultGrade" class="result-medal rank-1">第 1 名</span>
           </div>
         </div>
+        <div id="resultRoundStrip" class="round-strip hidden" aria-label="本轮三关累计得分"></div>
         <div class="result-song" id="resultSong"></div>
         <div id="resultMaxCombo" class="result-total hidden"></div>
         <div class="result-total" id="resultTotal">单轮最高总分 0</div>
@@ -201,7 +203,8 @@
           <p id="resultChaseLine" class="tier-chase" hidden></p>
         </div>
         <div class="result-actions">
-          <button id="nextLevelBtn" class="primary" type="button">挑战第 2 关 →</button>
+          <button id="nextLevelBtn" class="primary" type="button">挑战第 2 关 · 继续加分 →</button>
+          <button id="stage3RetryBtn" class="stage3-retry hidden" type="button">关注作者 · 免费重冲第 3 关（首轮福利）</button>
           <div class="result-sub-row" id="resultSubRow">
             <button id="replayBtn" type="button">再试一次</button>
             <button id="shareBtn" type="button">分享战绩</button>
@@ -299,7 +302,6 @@
         <span>音频状态</span>
         <span id="audioStatus" class="muted">检测中</span>
       </div>
-      <button class="follow" data-follow>关注作者</button>
       <button id="resetBtn" class="ghost" type="button">重置本地进度</button>
       <p class="fine">本游戏会保存本地金币、最佳成绩和已购外观；小工具内使用平台 Storage。</p>
     </section>
@@ -331,14 +333,29 @@
     <div id="deathModal" class="modal hidden">
       <div class="modal-card death-card">
         <h2>差一点</h2>
-        <p id="deathDesc">关注作者，本局可原地复活 1 次。</p>
-        <button id="reviveFollowBtn" class="primary" type="button">关注作者，复活 1 次</button>
+        <p id="deathDesc">本轮不复活即结束，复活可从当前进度继续。</p>
+        <button id="reviveShareBtn" class="primary" type="button">分享小工具，免费复活 1 次</button>
         <button id="reviveCoinBtn" type="button">50 金币复活</button>
         <div class="death-sub-row">
-          <button id="endRunBtn" type="button">查看结算</button>
+          <button id="endRunBtn" type="button">结束本轮结算</button>
           <button id="deathHomeBtn" type="button">回到首页</button>
         </div>
         <p class="fine" id="deathFine">每局限 1 次 · 复活后 2.5 秒无敌 · 本局得分 ×0.8</p>
+      </div>
+    </div>
+
+    <div id="followGuideModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="followGuideTitle">
+      <div class="follow-guide-pointer" aria-hidden="true">点右上角「···」关注作者 ↗</div>
+      <div class="modal-card follow-guide-card">
+        <h2 id="followGuideTitle">首轮福利 · 重冲第 3 关</h2>
+        <p class="follow-guide-sub">保留前两关高分，重跑第 3 关取两次中较高分计入本轮总分。</p>
+        <ol class="follow-guide-steps">
+          <li>点击页面右上角 <b>「···」更多</b></li>
+          <li>点击作者头像旁的 <b>「关注」</b></li>
+          <li>返回此页面即可免费重冲第 3 关</li>
+        </ol>
+        <button id="followGuideConfirmBtn" class="primary" type="button" disabled>请先点击右上角「···」关注（3s）</button>
+        <button id="followGuideCancelBtn" class="ghost" type="button">暂不关注，返回结算</button>
       </div>
     </div>
 
@@ -364,6 +381,5 @@
   <script src="js/poster.js"></script>
   <script src="js/race.js"></script>
   <script src="js/game.js"></script>
-  <script src="demo-bar.js"></script>
 </body>
 </html>
