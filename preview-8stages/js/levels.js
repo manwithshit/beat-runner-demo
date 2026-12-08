@@ -95,61 +95,139 @@ right(133), left(134), right(135), zip(137, 4), pickup(143)
 ]
 }
 ];
-var makers = { L: left, R: right, J: jump, S: slide, A: rampL, B: rampR,
+var makers = {
+L: left, R: right, J: jump, S: slide, A: rampL, B: rampR,
 Z: function (b) { return zip(b, 2); }, T: function (b) { return tunnel(b, 2); },
-P: pickup, X: boost };
-var grooves = [
-"L.R.L.R.L.R.L.R.", "R.L.R.L.R.L.R.L.", "L.R.P.L.R.L.R.P.", "P.R.L.R.L.P.R.L."
+z: function (b) { return zip(b, 1.5); }, t: function (b) { return tunnel(b, 1.5); },
+P: pickup, X: boost
+};
+var tier4Phrases = [
+"J...S...L.R.L...", // jump -> slide (2b) -> 3 lateral stars
+"A...B...R.L.R...", // rampL -> rampR (2b) -> 3 lateral stars
+"LRLRL...J...S...", // 5-star burst -> jump -> slide
+"Z.......S...J...", // zip(2) -> slide -> jump (2b)
+"T.......A...B...", // tunnel(2) -> rampL -> rampR (2b)
+"RLRLR...A...B...", // 5-star burst -> rampL -> rampR
+"S...J...LRLR....", // slide -> jump -> fast 4-star run
+"X.LRLRL.S...J...", // boost -> fast stars -> slide -> jump
+"B...A...J...P..."  // 3-hit obstacle chain rampR -> rampL -> jump
 ];
-var combos = [
-"J.......S.......", "A.......B.......", "B.......A.......", "S.......J.......",
-"Z.......L.R.L.R.", "T.......R.L.R.L.", "A...L.R.B.......", "S...R.L.J......."
+var tier5Phrases = [
+"J...S..A...L.R..", // jump -> slide(2b) -> rampL(1.5b) -> L R
+"A...B..S...R.L..", // rampL -> rampR(2b) -> slide(1.5b) -> R L
+"LRLRL...J..S..A.", // 5-star burst -> 3-hit obstacle chain (1.5b)
+"Z.......S..J....", // zip(2) -> slide -> jump (ends clean for next bar)
+"T.......A..B....", // tunnel(2) -> rampL -> rampR (ends clean)
+"S..J...B...LRL..", // 3-hit chain -> fast lateral
+"RLRLR...B..A..J.", // 5-star burst -> rampR -> rampL -> jump
+"X.LRLRL.J..S....", // boost -> fast burst -> jump -> slide
+"J..S..B...LRLR.."  // 3-hit chain -> fast 4-star finish
 ];
-var bursts = [
-"LRLRLRLRL.R.L.R.", "RLRLRLRLR.L.R.L.", "LRLRLRLRLRLRL.R.",
-"RLRLRLRLRLRLR.L.", "LRLRLRLRL...J...", "RLRLRLRLR...S...",
-"X.LRLRLRLRLRL.R.", "X.RLRLRLRLRLR.L."
+var tier6Phrases = [
+"J..S..J..S..L...", // 4-hit hurdle slalom (1.5b) -> L
+"A..B..S..J..R...", // ramp pair -> slide -> jump (all 1.5b) -> R
+"LRLRL...A..B..S.", // 5-star burst -> 3-hit obstacle combo
+"z......S..J..A..", // short zip(1.5) -> 3-hit obstacle chain
+"t......A..B..J..", // short tunnel(1.5) -> 3-hit obstacle chain
+"S..J..A..B..P...", // 4-hit all-direction chain
+"RLRLRL..J..S..B.", // 6-star storm -> 3-hit obstacle combo
+"X.LRLRL.A..B....", // boost -> burst -> ramp pair
+"B..A..J..S..L..."  // 4-hit chain -> L
 ];
+var tier7Phrases = [
+"J..S..A..B..J...", // 5-hit relentless obstacle gauntlet (1.5b)
+"S..J..B..A..S...", // 5-hit mirrored obstacle gauntlet (1.5b)
+"LRLRLR..J..S..A.", // 6-star double-time -> 3-hit chain
+"z......J..S..A..", // short zip(1.5) -> jump -> slide -> rampL
+"t......B..A..J..", // short tunnel(1.5) -> rampR -> rampL -> jump
+"A..B..A..B..L...", // double ramp slalom -> L
+"RLRLRL..S..J..B.", // 6-star double-time -> slide -> jump -> rampR
+"X.LRLR..J..S..A.", // boost -> fast burst -> 3-hit obstacle chain
+"J..A..S..B..P..."  // 4-hit diagonal-vertical weave
+];
+var tier8Phrases = [
+"J..S..J..S..A...", // 5-hit hurdle-into-ramp gauntlet (1.5b)
+"A..B..S..J..B...", // 5-hit ramp + vertical + reverse ramp
+"LRLRLR..J..S..A.", // 6-star storm -> 3-hit combo
+"z......S..J..A..", // zip(1.5) -> immediate 3-hit barrage
+"t......A..B..J..", // tunnel(1.5) -> immediate 3-hit barrage
+"J..A..S..B..J...", // 5-hit full-body directional gauntlet
+"RLRLRL..A..B..S.", // 6-star storm -> ramp pair -> slide
+"X.LRLR..S..J..A.", // boost -> fast stars -> 3-hit combo
+"S..B..J..A..S..."  // 5-hit climax gauntlet
+];
+var STAGE_POOLS = {
+4: tier4Phrases, 5: tier5Phrases, 6: tier6Phrases, 7: tier7Phrases, 8: tier8Phrases
+};
+function isObsOrHold(n) { return n[1] === "obstacle" || n[1] === "hold"; }
 function assemble(stage, bars) {
-var seed = 9137 * stage;
-function choose(pool) {
-seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
-return pool[Math.floor(seed / 4294967296 * pool.length)];
-}
-var notes = [pickup(2)];
-var count = bars / 2 - 1;
-var fastCount = [3, 5, 7, 10, 12][stage - 4];
+var pool = STAGE_POOLS[stage] || tier4Phrases;
+var notes = [pickup(2), left(4), right(5.5)];
+var count = Math.floor(bars / 2) - 1;
+var holdSlots = {};
+holdSlots[3] = 3;
+holdSlots[Math.floor(count * 0.48)] = 4;
+holdSlots[Math.floor(count * 0.72)] = stage % 2 === 0 ? 3 : 4;
+if (stage >= 6) holdSlots[Math.floor(count * 0.28)] = 4;
+var boostBar = count - 3;
 for (var i = 0; i < count; i += 1) {
-var fast = Math.floor((i + 1) * fastCount / count) > Math.floor(i * fastCount / count);
-var phrase = choose(fast ? bursts : grooves);
-if (!fast && i % 3 !== 1) phrase = choose(combos);
-if (i === 0) phrase = combos[stage % 2 + 1];
-if (i === 3) phrase = combos[4];
-if (i === 6) phrase = combos[5];
-if (i === count - 1) phrase = bursts[6 + stage % 2];
+var phrase;
+if (i === 0) phrase = pool[0];
+else if (holdSlots[i] !== undefined) phrase = pool[holdSlots[i]];
+else if (i === boostBar) phrase = pool[7];
+else if (i === count - 1) phrase = pool[5];
+else {
+var combatIdx = [0, 2, 1, 6, 5, 8];
+phrase = pool[combatIdx[(i + stage * 2) % combatIdx.length]];
+}
+var baseBeat = 8 + 8 * i;
+var nextIsHold = holdSlots[i + 1] !== undefined;
 for (var tick = 0; tick < 16; tick += 1) {
+if (nextIsHold && tick >= 13) break;
 var make = makers[phrase.charAt(tick)];
-if (make) notes.push(make(8 + 8 * i + tick / 2));
+if (make) notes.push(make(baseBeat + tick / 2));
 }
 }
-var guarded = notes.filter(function (n) { return n[1] === "hold" || n[1] === "obstacle"; });
-return notes.filter(function (n) {
-return guarded.every(function (g) {
-return g === n || n[0] <= g[0] - 2 || n[0] >= g[0] + (g[3] || 0) + 2;
-});
-});
+notes.sort(function (a, b) { return a[0] - b[0]; });
+var clean = [];
+for (var k = 0; k < notes.length; k += 1) {
+var cur = notes[k];
+var ok = true;
+for (var j = clean.length - 1; j >= 0; j -= 1) {
+var prev = clean[j];
+var prevEnd = prev[0] + (prev[1] === "hold" ? (prev[3] || 0) : 0);
+var gap = cur[0] - prevEnd;
+if (gap >= 2.5) break;
+if (prev[1] === "hold") {
+if (gap < 2.0 - 0.001) { ok = false; break; }
+} else if (cur[1] === "hold") {
+var minPreHold = prev[1] === "obstacle" ? 2.0 : 1.5;
+if (gap < minPreHold - 0.001) { ok = false; break; }
+} else if (prev[1] === "obstacle" && cur[1] === "obstacle") {
+var sameAct = prev[2] === cur[2];
+var minObsGap = sameAct ? 2.0 : 1.5;
+if (gap < minObsGap - 0.001) { ok = false; break; }
+} else if (isObsOrHold(prev) || isObsOrHold(cur)) {
+if (gap < 1.5 - 0.001) { ok = false; break; }
+}
+}
+if (ok) clean.push(cur);
+}
+return clean;
 }
 [
-["落日橘海", 186, 36, "#fa7742"], ["霓虹雨夜", 192, 38, "#23bcdf"],
-["赛博紫电", 198, 40, "#ab66ff"], ["极光午夜", 204, 42, "#48dcb5"],
-["星际破晓", 212, 44, "#f994ae"]
+["落日橘海", 186, 36, "#fa7742", 0.42, 55000],
+["霓虹雨夜", 192, 38, "#23bcdf", 0.44, 65000],
+["赛博紫电", 198, 40, "#ab66ff", 0.48, 72000],
+["极光午夜", 204, 42, "#48dcb5", 0.48, 85000],
+["星际破晓", 212, 44, "#f994ae", 0.56, 98000]
 ].forEach(function (spec, i) {
 var stage = i + 4, key = "level" + (stage + 1), label = "第 " + stage + " 关";
 global.LEVELS.push({
 id: stage, officialStage: stage, key: key, audioKey: key, label: label, title: spec[0],
 artist: "原创音轨", songTitle: spec[0] + " · Original",
 bpm: spec[1], duration: spec[2] * 240 / spec[1], beatOffset: 0,
-noteValueScale: 0.44, passScore: 74000 + i * 6000, clearBonus: 4000, tutorial: false, tier: stage + 1,
+noteValueScale: spec[4], passScore: spec[5], clearBonus: 4000, tutorial: false, tier: stage + 1,
 difficulty: "正式" + label, accent: spec[3], sequence: assemble(stage, spec[2])
 });
 });

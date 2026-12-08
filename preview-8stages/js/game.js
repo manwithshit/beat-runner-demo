@@ -2716,6 +2716,24 @@ refreshRank();
 }
 if (name === "settings") syncSettings();
 }
+function setStartBtnLabel(main, sub) {
+var btn = $("#startBtn");
+if (!btn) return;
+btn.textContent = "";
+btn.classList.toggle("has-sub", !!sub);
+if (!sub) {
+btn.textContent = main;
+return;
+}
+var m = document.createElement("span");
+m.className = "start-btn-main";
+m.textContent = main;
+var s = document.createElement("span");
+s.className = "start-btn-sub";
+s.textContent = sub;
+btn.appendChild(m);
+btn.appendChild(s);
+}
 function updateLobby() {
 var total = Platform.getTotalScore ? Platform.getTotalScore() : (Platform.state.best || 0);
 var tutCleared = Platform.isTutorialCleared ? Platform.isTutorialCleared() : !!Platform.state.levelCleared[0];
@@ -2727,13 +2745,13 @@ var officialStart = global.OFFICIAL_START || 1;
 var nextOfficial = Math.max(1, next - officialStart + 1);
 var roundTotal = Platform.getCurrentRoundTotal ? Platform.getCurrentRoundTotal() : 0;
 if (!tutCleared) {
-$("#startBtn").textContent = "热身开滑";
+setStartBtnLabel("热身开滑", "");
 } else if (midRound) {
-$("#startBtn").textContent = "继续第 " + nextOfficial + " 关（本轮 " + formatScore(roundTotal) + " 分）";
+setStartBtnLabel("继续第 " + nextOfficial + " 关", "本轮 " + formatScore(roundTotal) + " 分");
 } else if (total > 0 || allCleared) {
-$("#startBtn").textContent = "再来一轮（从第 1 关）";
+setStartBtnLabel("再来一轮（从第 1 关）", "");
 } else {
-$("#startBtn").textContent = "开始冲榜（第 1 关）";
+setStartBtnLabel("开始冲榜（第 1 关）", "");
 }
 $("#lobbyBest").textContent = formatScore(total);
 $("#lobbyCoins").textContent = formatScore(Platform.state.coins);

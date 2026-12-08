@@ -290,17 +290,53 @@ padding-right: max(8px, var(--native-right, 0px));
 .shop-reset, .shop-save { height: 38px; border-radius: 12px; font-size: 12px; }
 }
 #screen-lobby .menu { bottom: calc(var(--native-bottom) + 12px); }
+#screen-lobby #startBtn {
+display: flex;
+flex-direction: column;
+align-items: center;
+justify-content: center;
+gap: 1px;
+min-height: 56px;
+height: auto;
+padding: 8px 16px;
+line-height: 1.2;
+}
+#screen-lobby #startBtn.has-sub { padding: 7px 14px; }
+#screen-lobby #startBtn .start-btn-main {
+display: block;
+font-size: 16px;
+font-weight: 800;
+line-height: 1.2;
+white-space: nowrap;
+}
+#screen-lobby #startBtn .start-btn-sub {
+display: block;
+font-size: 12px;
+font-weight: 600;
+line-height: 1.15;
+color: rgba(255, 255, 255, .82);
+white-space: nowrap;
+}
 .lobby-links { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
 .lobby-links button, .lobby-links #shopBtn {
 position: static; box-shadow: none; backdrop-filter: none; width: 100%; height: 44px; border-radius: 24px; padding: 0 8px;
 background: rgba(255,255,255,.93); color: var(--ink); font-weight: 600; font-size: 14px;
+}
+@media (max-width: 340px) {
+#screen-lobby #startBtn { font-size: 15px; padding: 6px 12px; }
+#screen-lobby #startBtn .start-btn-main { font-size: 14.5px; }
+#screen-lobby #startBtn .start-btn-sub { font-size: 11px; }
+.lobby-stats { font-size: 11px; padding: 4px 10px; gap: 4px; max-width: calc(100vw - 16px); }
 }
 @media (max-height: 620px) {
 .lobby-brand { top: calc(var(--native-lobby-top) + 6px); left: calc(var(--native-left) + 104px); }
 .lobby-brand h1 { font-size: 28px; }
 .lobby-stats { top: calc(var(--native-lobby-top) + 42px); }
 #screen-lobby .menu { bottom: calc(var(--native-bottom) + 4px); }
-#screen-lobby #startBtn { height: 44px; }
+#screen-lobby #startBtn { min-height: 44px; height: auto; padding: 5px 14px; }
+#screen-lobby #startBtn.has-sub { padding: 4px 12px; }
+#screen-lobby #startBtn .start-btn-main { font-size: 14px; line-height: 1.15; }
+#screen-lobby #startBtn .start-btn-sub { font-size: 10.5px; line-height: 1.1; }
 .lobby-links { margin-top: 4px; }
 }
 .timing-cue {
