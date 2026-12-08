@@ -35,7 +35,7 @@ for (var lane = -5; lane <= 5; lane++) line(450+lane*8, 508, 450+lane*500, 1200,
 label("节拍跑者", 47, 135, 92, "#fa7fc2", "left", true);
 label("节拍跑者", 41, 128, 92, white, "left", true);
 line(49,154,852,154,cyan,4);
-var stageHeader = record.stageLabel || (record.stage > 0 ? ("第 " + record.stage + " 关") : "新手引导");
+var stageHeader = record.stageLabel || (record.stage > 0 ? ("第 " + record.stage + " 关") : "热身关");
 label(stageHeader + "  /  " + record.title, 53, 195, 27, white);
 c.save(); c.translate(450,348); c.rotate(-.08);
 c.fillStyle="#251f50"; c.strokeStyle=cyan; c.lineWidth=7;

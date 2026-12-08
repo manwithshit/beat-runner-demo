@@ -286,10 +286,18 @@ var msg = typeof res.errMsg === "string" ? res.errMsg : "";
 return code !== 0 || /fail/i.test(msg);
 }
 function isExplicitKeyMissingMessage(msg) {
-var cleaned = String(msg || "").trim().replace(/^getStorage\s*:\s*fail\s*/i, "").trim();
+var cleaned = String(msg || "").trim().replace(/^getStorage(?:Sync)?\s*:\s*fail\s*/i, "").trim();
 if (!cleaned) return false;
 return /^(?:data|key|storage\s+key)\s+(?:not\s+found|does\s+not\s+exist|not\s+exist)$/i.test(cleaned) ||
-/^no\s+such\s+key$/i.test(cleaned);
+/^no\s+such\s+key$/i.test(cleaned) ||
+/^(?:数据|键值|缓存)\s*(?:不存在|未找到)$/.test(cleaned);
+}
+function isNotFoundError(objOrErr) {
+if (!objOrErr) return false;
+var msg = typeof objOrErr === "string"
+? objOrErr
+: String((objOrErr.errMsg || objOrErr.message || "") || "");
+return isExplicitKeyMissingMessage(msg);
 }
 async function readSave(key) {
 try {
@@ -306,10 +314,12 @@ return isExplicitKeyMissingMessage(respMsg)
 : { status: "error", value: null };
 }
 var hasDataProp = Object.prototype.hasOwnProperty.call(response, "data");
-if (!hasDataProp || response.data === undefined) {
-return { status: "error", value: null };
+if (!hasDataProp) {
+return /^getStorage\s*:\s*ok$/i.test(respMsg.trim())
+? { status: "missing", value: null }
+: { status: "error", value: null };
 }
-if (response.data === null || response.data === "") {
+if (response.data === null || response.data === "" || response.data === undefined) {
 return { status: "missing", value: null };
 }
 var parsedMini = parseStored(response.data);
@@ -344,9 +354,7 @@ var foundFourStage = null;
 for (var fi = 0; fi < fallbacks.length; fi += 1) {
 var fb = await readSave(fallbacks[fi].key);
 if (fb.status === "error") {
-storageLoadFailed = true;
-previous = null;
-break;
+continue;
 }
 if (fb.status === "found") {
 previous = fb.value;
@@ -537,7 +545,7 @@ var mtSyncOk = persistSyncMiniTool(KEY, JSON.stringify(mtSyncBase));
 if (mtSyncOk) Platform.state = mtSyncBase;
 return { ok: mtSyncOk, state: mtSyncBase, value: mtSyncRes && mtSyncRes.value !== undefined ? mtSyncRes.value : mtSyncRes };
 }
-var locked = await acquireCrossTabLock("beatrunner_save_lock_v72", async function () {
+async function runAsyncMiniToolTx() {
 var latest = await readSave(KEY);
 if (latest.status === "error") {
 return { ok: false, readError: true, value: null };
@@ -555,11 +563,12 @@ base.rev = Math.max(base.rev || 0, Platform.state.rev || 0) + 1;
 var ok = await persist(JSON.stringify(base));
 if (ok) Platform.state = base;
 return { ok: ok, state: base, value: res && res.value !== undefined ? res.value : res };
-});
-if (!locked.acquired) {
-return { ok: false, lockUnavailable: true, value: null };
 }
+var locked = await acquireCrossTabLock("beatrunner_save_lock_v72", runAsyncMiniToolTx);
+if (locked.acquired) {
 return locked.value;
+}
+return await runAsyncMiniToolTx();
 });
 }
 function save() {
@@ -1371,6 +1380,10 @@ prevStage3Score: prevStage3Score
 }
 Platform.retryPendingSave = async function () {
 if (!pendingSettlement) return { ok: true, saved: true, total: Platform.getTotalScore() };
+if (storageLoadFailed) {
+await Platform.retryLoad();
+if (storageLoadFailed) return { ok: false, saved: false };
+}
 var snap = pendingSettlement;
 var tx = await transactSave(function (base) {
 return applySettlementDelta(base, snap, true);

@@ -25,9 +25,9 @@ function isTutorialIndex(index) {
 return (Number(index) || 0) < (global.OFFICIAL_START || 1);
 }
 function stageLabel(level) {
-if (!level) return "新手引导";
+if (!level) return "热身关";
 if (level.label) return level.label;
-return level.tutorial ? "新手引导" : ("第 " + (level.officialStage || level.id || 1) + " 关");
+return level.tutorial ? "热身关" : ("第 " + (level.officialStage || level.id || 1) + " 关");
 }
 var RANK_AVATARS = [
 "assets/rank-animal-1.webp",
@@ -414,12 +414,21 @@ GameAudio.playClick();
 if (G.saveError && Platform.hasPendingSave && Platform.hasPendingSave()) {
 var retried = await Platform.retryPendingSave();
 if (!retried || !retried.saved) {
+if (G.isTutorialRun) {
+Platform.state.tutorialCleared = true;
+Platform.state.levelCleared[0] = true;
+Platform.state.unlockedThrough = Math.max(Platform.state.unlockedThrough || 0, global.OFFICIAL_START || 1);
+G.saveError = false;
+toast("本地存档暂不可用，先带你进入正式第 1 关");
+} else {
 toast("本关进度尚未保存成功，请先点击下方重试保存");
 return;
 }
+} else {
 G.saveError = false;
 var note = $("#resultSubmitNote");
 if (note) { delete note.dataset.error; note.classList.add("hidden"); }
+}
 }
 var target = Number(this.dataset.targetLevel);
 if (!isNaN(target) && target >= 0 && target < LEVELS.length) startRun(target);
@@ -799,7 +808,7 @@ var level = G.level || LEVELS[0];
 var kicker = $("#countdownKicker");
 var bpm = $("#countdownBpm");
 if (kicker) kicker.textContent = level.tutorial
-? "TUTORIAL · 新手引导"
+? "WARM UP · 热身关"
 : ("STAGE 0" + (level.officialStage || 1) + " · " + level.difficulty);
 if (skin) skin.textContent = level.title + " · " + level.artist;
 if (bpm) bpm.textContent = level.bpm + " BPM";
@@ -1081,7 +1090,7 @@ $("#app").dataset.phase = "finish";
 clearUnclaimedInputs();
 var celebrateAllClear = !isTutorialIndex(G.levelIndex) && G.levelIndex === LEVELS.length - 1;
 $("#finishSignal span").textContent = isTutorialIndex(G.levelIndex)
-? "新手引导完成"
+? "热身完成"
 : (celebrateAllClear ? "本轮冲线" : (stageLabel(G.level) + "通过"));
 $("#finishSignal").classList.remove("segue");
 $("#finishSignal").classList.remove("hidden");
@@ -2513,7 +2522,7 @@ var restartBtn = $("#pauseRestartBtn");
 if (restartBtn) {
 var officialStart = global.OFFICIAL_START || 1;
 restartBtn.textContent = isTutorialIndex(G.levelIndex)
-? "重开引导"
+? "重开热身"
 : (G.levelIndex > officialStart ? "从第1关重开" : "重开本轮");
 }
 $("#pauseModal").classList.remove("hidden");
@@ -2742,7 +2751,7 @@ var officialStart = global.OFFICIAL_START || 1;
 var nextOfficial = Math.max(1, next - officialStart + 1);
 var roundTotal = Platform.getCurrentRoundTotal ? Platform.getCurrentRoundTotal() : 0;
 if (!tutCleared) {
-$("#startBtn").textContent = "开始新手引导";
+$("#startBtn").textContent = "热身开滑";
 } else if (retryPending) {
 var prevTwo = ((Platform.state.roundScores && Platform.state.roundScores[0]) || 0) +
 ((Platform.state.roundScores && Platform.state.roundScores[1]) || 0);
@@ -2758,7 +2767,7 @@ $("#lobbyBest").textContent = formatScore(total);
 $("#lobbyCoins").textContent = formatScore(Platform.state.coins);
 var clearedEl = $("#lobbyCleared");
 if (clearedEl) {
-if (!tutCleared) clearedEl.textContent = "新手引导";
+if (!tutCleared) clearedEl.textContent = "热身关";
 else if (midRound) clearedEl.textContent = "第 " + nextOfficial + "/" + officialCount + " 关";
 else clearedEl.textContent = allCleared ? ("正式 " + officialCount + "/" + officialCount + " 关") : ("第 1/" + officialCount + " 关");
 }
@@ -2771,14 +2780,14 @@ var levelsTotal = $("#levelsTotal");
 if (levelsTotal) levelsTotal.textContent = formatScore(total);
 var note = $("#levelsNote");
 if (note) {
-note.textContent = Platform.allCleared() ? "正式 3 关已解锁，每轮从第 1 关连跑冲榜。" : "完成新手引导后开启正式 3 关连跑冲榜。";
+note.textContent = Platform.allCleared() ? "正式 3 关已解锁，每轮从第 1 关连跑冲榜。" : "完成热身关后开启正式 3 关连跑冲榜。";
 }
 list.innerHTML = LEVELS.map(function (level, index) {
 var cleared = Platform.state.levelCleared[index];
 var unlocked = Platform.isLevelUnlocked(index);
 var status = unlocked ? "可挑战" : "待解锁";
 if (cleared) status = Platform.state.levelPerfect[index] ? "全完美" : "已通关";
-var badge = level.tutorial ? "引导" : ("0" + (level.officialStage || index));
+var badge = level.tutorial ? "热身" : ("0" + (level.officialStage || index));
 var bestNote = (!level.tutorial && cleared) ? '<small>' + formatScore(Platform.getLevelBest(index)) + ' 分</small>' : "";
 return '<button class="level-card" type="button" data-level="' + index + '"' + (unlocked ? "" : " disabled") + '>' +
 '<span class="level-no">' + badge + '</span>' +
@@ -2845,7 +2854,7 @@ $("#hudCoins").textContent = formatScore(Platform.state.coins);
 var hudLevel = $("#hudLevel");
 if (hudLevel) {
 if (isTutorialIndex(G.levelIndex)) {
-hudLevel.textContent = dual ? ("新手引导 · " + G.level.bpm + " BPM") : "新手引导";
+hudLevel.textContent = dual ? ("热身关 · " + G.level.bpm + " BPM") : "热身关";
 } else {
 var oStage = G.level.officialStage || G.levelIndex;
 var oCount = global.OFFICIAL_COUNT || 3;
@@ -3447,7 +3456,7 @@ var finalStage = !isTutorial && G.levelIndex === LEVELS.length - 1;
 var oStage = level.officialStage || 0;
 var heading;
 if (isTutorial) {
-heading = win ? "新手引导完成" : "新手引导未完成";
+heading = win ? "热身完成" : "热身未完成";
 } else if (win) {
 heading = finalStage ? (G.wasStage3Retry ? "第 3 关重冲完成" : "本轮 3 关通关") : ("第 " + oStage + " 关通关");
 } else {
@@ -3456,7 +3465,7 @@ heading = "第 " + oStage + " 关未完赛";
 $("#resultTitle").textContent = heading + (win && !isTutorial && G.allPerfect ? " · 全完美" : "");
 var scoreLabel = $("#resultScoreLabel");
 if (scoreLabel) {
-if (isTutorial) scoreLabel.textContent = "引导关不计入总分";
+if (isTutorial) scoreLabel.textContent = "热身关不计入总分";
 else if (!win) scoreLabel.textContent = "本关未完赛得分";
 else if (oStage === 1) scoreLabel.textContent = "本轮累计总分（第 1 关）";
 else scoreLabel.textContent = "第 " + oStage + " 关本关得分";
@@ -3472,7 +3481,7 @@ var detail = $("#courseScores");
 detail.hidden = !win;
 if (win) {
 if (isTutorial) {
-detail.textContent = "引导关不计入总分 · 接下来进入正式 3 关冲榜";
+detail.textContent = "热身关不计入总分 · 接下来进入正式 3 关冲榜";
 } else if (finalStage) {
 detail.textContent = "本轮总分 " + formatScore(roundTotal) + "（关1 " + formatScore(roundScores[0]) +
 " + 关2 " + formatScore(roundScores[1]) + " + 关3 " + formatScore(roundScores[2]) + "）";
