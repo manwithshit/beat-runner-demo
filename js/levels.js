@@ -14,11 +14,11 @@ global.OFFICIAL_START = 1;
 global.OFFICIAL_COUNT = 3;
 global.LEVELS = [
 {
-id: 0, officialStage: 0, key: "level1", audioKey: "level1", label: "新手引导", title: "晴空起跑",
+id: 0, officialStage: 0, key: "level1", audioKey: "level1", label: "热身关", title: "晴空起跑",
 artist: "原创音轨", songTitle: "晴空脉冲 · Original",
 bpm: 142, duration: 11 * 4 * 60 / 142, beatOffset: 0,
 passScore: 3000, clearBonus: 0, tutorial: true, tier: 1,
-difficulty: "新手引导", accent: "#3fa9ff",
+difficulty: "热身试滑", accent: "#3fa9ff",
 sequence: [
 pickup(3), left(5), left(7), right(9), right(11), jump(14), slide(18),
 zip(22, 2), tunnel(27, 2), right(31), rampL(33), rampR(36), boost(39), pickup(42)

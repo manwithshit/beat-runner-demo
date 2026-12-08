@@ -4,11 +4,13 @@ var KEY = "beatrunner_four_stage_v72";
 var SETTINGS_KEY = KEY + "_settings";
 var previousKey = "beatrunner_arcade_v5";
 var legacyKey = global.Stage1 ? "beatrunner_stage" + (global.Stage1.version || 1) + (global.Stage1.gesture ? "_gesture" : "_v1") : "beatrunner_prototype_15s_v1";
+var STAGE3_RETRY_COIN_COST = 80;
+var SHARE_MIN_CLIENT_VERSION = 9530;
 var DEFAULT_STATE = {
 rev: 0,
 coins: 120,
 best: 0,
-followStatus: 0,
+followGuideUsed: false,
 outfits: ["default"],
 equipped: "default",
 jacketOwned: false,
@@ -25,6 +27,9 @@ roundId: 1,
 roundScores: [0, 0, 0],
 roundCleared: [false, false, false],
 roundCompleted: false,
+roundEndedByFail: false,
+roundStage3RetryUsed: false,
+roundStage3RetryPending: false,
 bestRoundTotal: 0,
 bestRoundScores: [0, 0, 0],
 levelBests: global.LEVELS.map(function () { return 0; }),
@@ -115,7 +120,7 @@ var state = clone(DEFAULT_STATE);
 state.rev = Math.max(0, Math.round(Number(source.rev) || 0));
 if (typeof source.coins === "number") state.coins = source.coins;
 if (typeof source.best === "number") state.best = source.best;
-if (typeof source.followStatus === "number") state.followStatus = source.followStatus;
+state.followGuideUsed = source.followGuideUsed === true;
 if (Array.isArray(source.outfits)) state.outfits = source.outfits.slice();
 if (typeof source.equipped === "string") state.equipped = source.equipped;
 state.jacketOwned = source.jacketOwned === true;
@@ -189,7 +194,17 @@ if (!stageOk) prefixOk = false;
 state.roundCleared[ri] = stageOk;
 state.roundScores[ri] = stageOk ? Math.max(0, Math.round(Number(source.roundScores[ri]) || 0)) : 0;
 }
-state.roundCompleted = !!(source.roundCompleted && state.roundCleared[officialCount - 1]);
+var endedByFail = source.roundEndedByFail === true;
+var stage3RetryPending = source.roundStage3RetryPending === true && state.roundCleared[0] && state.roundCleared[1];
+state.roundStage3RetryPending = stage3RetryPending;
+state.roundStage3RetryUsed = source.roundStage3RetryUsed === true || stage3RetryPending;
+if (stage3RetryPending) {
+state.roundCompleted = false;
+state.roundEndedByFail = false;
+} else {
+state.roundCompleted = !!(source.roundCompleted && (state.roundCleared[officialCount - 1] || endedByFail));
+state.roundEndedByFail = !!(state.roundCompleted && !state.roundCleared[officialCount - 1] && endedByFail);
+}
 var curRoundTotal = state.roundScores.reduce(function (sum, v) { return sum + v; }, 0);
 state.bestRoundTotal = Math.max(0, Math.round(Number(source.bestRoundTotal) || 0), curRoundTotal);
 if (Array.isArray(source.bestRoundScores) && source.bestRoundScores.length === officialCount) {
@@ -239,14 +254,15 @@ if (state.outfits.indexOf("default") === -1) state.outfits.unshift("default");
 if (state.outfits.indexOf(state.equipped) === -1) state.equipped = "default";
 state.coins = Math.max(0, Math.round(state.coins || 0));
 state.best = state.totalBest;
-state.followStatus = [ -1, 0, 1, 2 ].indexOf(state.followStatus) >= 0 ? state.followStatus : 0;
 state.settings.offset = Math.max(-200, Math.min(200, Math.round(state.settings.offset || 0)));
 return state;
 }
 var Platform = {
 state: clone(DEFAULT_STATE),
 ready: null,
-isMiniTool: isMiniTool
+isMiniTool: isMiniTool,
+ENABLE_FOLLOW_GUIDE: true,
+STAGE3_RETRY_COIN_COST: STAGE3_RETRY_COIN_COST
 };
 function parseStored(data) {
 if (!data) return null;
@@ -270,10 +286,18 @@ var msg = typeof res.errMsg === "string" ? res.errMsg : "";
 return code !== 0 || /fail/i.test(msg);
 }
 function isExplicitKeyMissingMessage(msg) {
-var cleaned = String(msg || "").trim().replace(/^getStorage\s*:\s*fail\s*/i, "").trim();
+var cleaned = String(msg || "").trim().replace(/^getStorage(?:Sync)?\s*:\s*fail\s*/i, "").trim();
 if (!cleaned) return false;
 return /^(?:data|key|storage\s+key)\s+(?:not\s+found|does\s+not\s+exist|not\s+exist)$/i.test(cleaned) ||
-/^no\s+such\s+key$/i.test(cleaned);
+/^no\s+such\s+key$/i.test(cleaned) ||
+/^(?:数据|键值|缓存)\s*(?:不存在|未找到)$/.test(cleaned);
+}
+function isNotFoundError(objOrErr) {
+if (!objOrErr) return false;
+var msg = typeof objOrErr === "string"
+? objOrErr
+: String((objOrErr.errMsg || objOrErr.message || "") || "");
+return isExplicitKeyMissingMessage(msg);
 }
 async function readSave(key) {
 try {
@@ -290,10 +314,12 @@ return isExplicitKeyMissingMessage(respMsg)
 : { status: "error", value: null };
 }
 var hasDataProp = Object.prototype.hasOwnProperty.call(response, "data");
-if (!hasDataProp || response.data === undefined) {
-return { status: "error", value: null };
+if (!hasDataProp) {
+return /^getStorage\s*:\s*ok$/i.test(respMsg.trim())
+? { status: "missing", value: null }
+: { status: "error", value: null };
 }
-if (response.data === null || response.data === "") {
+if (response.data === null || response.data === "" || response.data === undefined) {
 return { status: "missing", value: null };
 }
 var parsedMini = parseStored(response.data);
@@ -328,9 +354,7 @@ var foundFourStage = null;
 for (var fi = 0; fi < fallbacks.length; fi += 1) {
 var fb = await readSave(fallbacks[fi].key);
 if (fb.status === "error") {
-storageLoadFailed = true;
-previous = null;
-break;
+continue;
 }
 if (fb.status === "found") {
 previous = fb.value;
@@ -346,7 +370,7 @@ coins: previous.coins, outfits: previous.outfits, equipped: previous.equipped,
 jacketOwned: previous.jacketOwned, jacketEquipped: previous.jacketEquipped,
 ownedItems: previous.ownedItems, wardrobe: previous.wardrobe,
 unlockedThrough: Math.max(clearedIndex, prevUnlocked),
-settings: previous.settings, followStatus: previous.followStatus
+settings: previous.settings
 };
 }
 }
@@ -521,7 +545,7 @@ var mtSyncOk = persistSyncMiniTool(KEY, JSON.stringify(mtSyncBase));
 if (mtSyncOk) Platform.state = mtSyncBase;
 return { ok: mtSyncOk, state: mtSyncBase, value: mtSyncRes && mtSyncRes.value !== undefined ? mtSyncRes.value : mtSyncRes };
 }
-var locked = await acquireCrossTabLock("beatrunner_save_lock_v72", async function () {
+async function runAsyncMiniToolTx() {
 var latest = await readSave(KEY);
 if (latest.status === "error") {
 return { ok: false, readError: true, value: null };
@@ -539,11 +563,12 @@ base.rev = Math.max(base.rev || 0, Platform.state.rev || 0) + 1;
 var ok = await persist(JSON.stringify(base));
 if (ok) Platform.state = base;
 return { ok: ok, state: base, value: res && res.value !== undefined ? res.value : res };
-});
-if (!locked.acquired) {
-return { ok: false, lockUnavailable: true, value: null };
 }
+var locked = await acquireCrossTabLock("beatrunner_save_lock_v72", runAsyncMiniToolTx);
+if (locked.acquired) {
 return locked.value;
+}
+return await runAsyncMiniToolTx();
 });
 }
 function save() {
@@ -576,10 +601,53 @@ Platform.has = has;
 Platform.missingCapabilities = function () {
 var required = [
 "getStorage", "setStorage",
-"getFollowStatus", "followAuthor",
 "share", "vibrateShort"
 ];
 return required.filter(function (name) { return !has(name); });
+};
+function parseClientBuildVersion(raw) {
+if (typeof raw === "number" && isFinite(raw) && raw > 0) return Math.round(raw);
+if (typeof raw === "string" && raw.trim()) {
+var direct = Number(raw.trim());
+if (isFinite(direct) && direct > 0) return Math.round(direct);
+var parts = raw.trim().split(".");
+if (parts.length >= 2) {
+var maj = parseInt(parts[0], 10) || 0;
+var min = parseInt(parts[1], 10) || 0;
+var pat = parseInt(parts[2] || "0", 10) || 0;
+return maj * 1000 + min * 10 + Math.min(9, pat);
+}
+}
+return 0;
+}
+var cachedClientVersion = 0;
+function getClientVersionSync() {
+if (cachedClientVersion > 0) return cachedClientVersion;
+var xhs = global.xhs;
+var env = xhs && xhs.launchOptions && xhs.launchOptions.miniToolEnv;
+var v = parseClientBuildVersion(env && env.buildVersion);
+if (v > 0) cachedClientVersion = v;
+return cachedClientVersion;
+}
+async function resolveClientVersion() {
+var syncV = getClientVersionSync();
+if (syncV > 0) return syncV;
+if (!has("getLaunchOptions")) return 0;
+try {
+var opts = await miniTool().getLaunchOptions();
+var v = parseClientBuildVersion(opts && opts.miniToolEnv && opts.miniToolEnv.buildVersion);
+if (v > 0) cachedClientVersion = v;
+return cachedClientVersion;
+} catch (err) {
+return 0;
+}
+}
+Platform.canShareCard = function () {
+if (!isMiniTool()) return true;
+if (!has("share")) return false;
+var v = getClientVersionSync();
+if (v > 0 && v < SHARE_MIN_CLIENT_VERSION) return false;
+return true;
 };
 Platform.ready = load().catch(function () {
 storageLoadFailed = true;
@@ -588,55 +656,6 @@ Platform.state = normalize(null);
 return Platform;
 });
 Platform.save = save;
-Platform.getFollowStatus = async function () {
-if (has("getFollowStatus")) {
-try {
-var res = await miniTool().getFollowStatus();
-var status = res && typeof res.follow_status !== "undefined" ? Number(res.follow_status) : -1;
-if (status === 0 || status === 1 || status === 2) Platform.state.followStatus = status;
-return status;
-} catch (err) {
-return -1;
-}
-}
-if (isMiniTool()) return -1;
-return Platform.state.followStatus;
-};
-Platform.followAuthor = async function () {
-if (has("followAuthor")) {
-try {
-var res = await miniTool().followAuthor();
-var status = res && typeof res.follow_status !== "undefined" ? Number(res.follow_status) : -1;
-if (status === 1 || status === 2) {
-Platform.state.followStatus = status;
-await transactSave(function (base) {
-base.followStatus = status;
-return { abort: false };
-});
-}
-return status;
-} catch (err) {
-var code = err && (err.errCode || err.code);
-if (Number(code) === 20002) return 0;
-var e = platformError(err, "关注失败");
-throw e;
-}
-}
-if (isMiniTool()) throw unsupported("关注能力");
-var ok = true;
-if (global.confirm) {
-ok = global.confirm("模拟小工具关注确认：关注作者「节拍跑者」？\n\n小工具内会拉起平台确认框，按钮和文案不能自定义。");
-}
-if (ok) {
-Platform.state.followStatus = 1;
-await transactSave(function (base) {
-base.followStatus = 1;
-return { abort: false };
-});
-return 1;
-}
-return 0;
-};
 function beijingDayKey(ts) {
 var d = new Date((ts || Date.now()) + 8 * 3600 * 1000);
 var m = d.getUTCMonth() + 1;
@@ -905,6 +924,31 @@ throw platformError(err, "分享失败");
 sharing = false;
 }
 };
+Platform.shareCard = async function () {
+if (sharing) return { ok: false, error: "SHARE_BUSY" };
+if (!isMiniTool()) return { ok: true, mode: "preview" };
+var ver = await resolveClientVersion();
+if (ver > 0 && ver < SHARE_MIN_CLIENT_VERSION) {
+return { ok: false, error: "CLIENT_VERSION_TOO_OLD" };
+}
+if (!has("share")) {
+return { ok: false, error: "API_UNAVAILABLE" };
+}
+sharing = true;
+try {
+var res = await miniTool().share({ type: "card" });
+if (isPlatformFailureResponse(res)) {
+var c = Number(res.errCode !== undefined ? res.errCode : res.code) || 0;
+return { ok: false, error: (res && res.errMsg) || "SHARE_FAILED", errCode: c };
+}
+return { ok: true, mode: "xhs" };
+} catch (err) {
+var code = Number(err && (err.errCode !== undefined ? err.errCode : err.code)) || 0;
+return { ok: false, error: (err && (err.errMsg || err.message)) || "SHARE_FAILED", errCode: code };
+} finally {
+sharing = false;
+}
+};
 Platform.vibrate = function (ms) {
 if (has("vibrateShort")) {
 try {
@@ -940,6 +984,11 @@ return (rs[0] || 0) + (rs[1] || 0) + (rs[2] || 0);
 Platform.isMidRound = function () {
 return !!(Platform.state.roundCleared && Platform.state.roundCleared[0] && !Platform.state.roundCompleted);
 };
+Platform.canRetryStage3 = function (state) {
+var st = state || Platform.state;
+if (!st || !st.roundCleared) return false;
+return !!(st.roundCleared[0] && st.roundCleared[1] && st.roundCompleted && !st.roundStage3RetryUsed);
+};
 Platform.getTotalScore = function () {
 return Math.max(0, Math.round(Number(Platform.state.bestRoundTotal) || 0));
 };
@@ -967,6 +1016,9 @@ Platform.nextLevel = function () {
 if (!Platform.isTutorialCleared()) return 0;
 var start = global.OFFICIAL_START || 1;
 var officialCount = global.OFFICIAL_COUNT || 3;
+if (Platform.state.roundStage3RetryPending && Platform.state.roundCleared[0] && Platform.state.roundCleared[1]) {
+return start + officialCount - 1;
+}
 if (Platform.state.roundCompleted || !Platform.state.roundCleared[0]) return start;
 for (var ri = 0; ri < officialCount; ri += 1) {
 if (!Platform.state.roundCleared[ri]) return start + ri;
@@ -981,6 +1033,9 @@ return !!pendingSettlement;
 Platform.expectedOfficialSlot = function (state) {
 var st = state || Platform.state;
 var officialCount = global.OFFICIAL_COUNT || 3;
+if (st.roundStage3RetryPending && st.roundCleared && st.roundCleared[0] && st.roundCleared[1]) {
+return officialCount - 1;
+}
 if (st.roundCompleted || !st.roundCleared || !st.roundCleared[0]) return 0;
 for (var ri = 0; ri < officialCount; ri += 1) {
 if (!st.roundCleared[ri]) return ri;
@@ -1000,8 +1055,79 @@ base.roundId = (base.roundId || 1) + 1;
 base.roundScores = [0, 0, 0];
 base.roundCleared = [false, false, false];
 base.roundCompleted = false;
+base.roundEndedByFail = false;
+base.roundStage3RetryUsed = false;
+base.roundStage3RetryPending = false;
 return { abort: false, value: true };
 }).then(function (tx) { return !!(tx && tx.ok); });
+};
+Platform.resetRoundForFreshStart = function () {
+var expectedRoundId = (Platform.state && Platform.state.roundId) || 1;
+return transactSave(function (base) {
+if ((base.roundId || 1) !== expectedRoundId) {
+return { abort: true, syncState: true, value: false };
+}
+base.roundId = (base.roundId || 1) + 1;
+base.roundScores = [0, 0, 0];
+base.roundCleared = [false, false, false];
+base.roundCompleted = false;
+base.roundEndedByFail = false;
+base.roundStage3RetryUsed = false;
+base.roundStage3RetryPending = false;
+return { abort: false, value: true };
+}).then(function (tx) { return !!(tx && tx.ok); });
+};
+Platform.abortRoundOnDeath = function (index) {
+var officialStart = global.OFFICIAL_START || 1;
+var officialCount = global.OFFICIAL_COUNT || 3;
+var i = Number(index) || 0;
+if (i < officialStart) return Promise.resolve(true);
+var slot = i - officialStart;
+return transactSave(function (base) {
+var expectedSlot = Platform.expectedOfficialSlot(base);
+if (slot !== expectedSlot) return { abort: true, syncState: true, value: false };
+if (base.roundStage3RetryPending) {
+base.roundStage3RetryPending = false;
+base.roundCompleted = true;
+base.roundEndedByFail = !base.roundCleared[officialCount - 1];
+} else {
+base.roundCompleted = true;
+base.roundEndedByFail = true;
+}
+return { abort: false, value: true };
+}).then(function (tx) { return !!(tx && tx.ok); });
+};
+Platform.consumeStage3Retry = function (method) {
+var mode = method === "follow" ? "follow" : (method === "share" ? "share" : "coins");
+var expectedRoundId = (Platform.state && Platform.state.roundId) || 1;
+return transactSave(function (base) {
+if ((base.roundId || 1) !== expectedRoundId) {
+return { abort: true, syncState: true, value: { ok: false, reason: "round_changed" } };
+}
+if (!Platform.canRetryStage3(base)) {
+return { abort: true, syncState: true, value: { ok: false, reason: "already_used" } };
+}
+if (mode === "follow") {
+if (!Platform.ENABLE_FOLLOW_GUIDE || base.followGuideUsed) {
+return { abort: true, syncState: true, value: { ok: false, reason: "follow_used" } };
+}
+base.followGuideUsed = true;
+} else if (mode === "coins") {
+if ((base.coins || 0) < STAGE3_RETRY_COIN_COST) {
+return { abort: true, value: { ok: false, reason: "insufficient_coins" } };
+}
+base.coins = Math.max(0, base.coins - STAGE3_RETRY_COIN_COST);
+}
+base.roundStage3RetryUsed = true;
+base.roundStage3RetryPending = true;
+base.roundCompleted = false;
+base.roundEndedByFail = false;
+return { abort: false, value: { ok: true, method: mode } };
+}).then(function (tx) {
+if (tx && tx.aborted && tx.value) return tx.value;
+if (tx && tx.ok && tx.value) return tx.value;
+return { ok: false, reason: "save_failed" };
+});
 };
 function isSettlementRecorded(state, sid) {
 if (!sid) return false;
@@ -1139,7 +1265,7 @@ var staleRetry = isRetry && (
 slot !== expectedSlot ||
 roundChanged ||
 completedChanged ||
-(typeof req.baseRev === "number" && (base.rev || 0) > req.baseRev && (base.roundCompleted || base.roundCleared[slot]))
+(typeof req.baseRev === "number" && (base.rev || 0) > req.baseRev && (base.roundCompleted || (base.roundCleared[slot] && !base.roundStage3RetryPending)))
 );
 if (slot !== expectedSlot || staleRetry) {
 var curRT = base.roundScores.reduce(function (a, b) { return a + (b || 0); }, 0);
@@ -1166,7 +1292,10 @@ roundScores: base.roundScores.slice(),
 roundTotal: curRT,
 total: base.bestRoundTotal || 0,
 allCleared: !!(base.levelCleared[1] && base.levelCleared[2] && base.levelCleared[3]),
-roundCompleted: !!base.roundCompleted
+roundCompleted: !!base.roundCompleted,
+roundEndedByFail: !!base.roundEndedByFail,
+roundStage3RetryUsed: !!base.roundStage3RetryUsed,
+canRetryStage3: Platform.canRetryStage3(base)
 }
 };
 }
@@ -1176,21 +1305,33 @@ var isLevelBest = !!cleared && value > prevBest;
 var newlyCleared = !!cleared && !wasCleared;
 var firstClearBonus = newlyCleared ? 50 : 0;
 var isRoundBest = false;
+var wasStage3Retry = !!(slot === officialCount - 1 && base.roundStage3RetryPending);
+var prevStage3Score = wasStage3Retry ? (base.roundScores[slot] || 0) : 0;
 if (slot === 0 && base.roundCompleted) {
 base.roundId = (base.roundId || 1) + 1;
 base.roundScores = [0, 0, 0];
 base.roundCleared = [false, false, false];
 base.roundCompleted = false;
+base.roundEndedByFail = false;
+base.roundStage3RetryUsed = false;
+base.roundStage3RetryPending = false;
 }
 if (cleared) {
 if (slot === 0) {
 base.roundScores = [0, 0, 0];
 base.roundCleared = [false, false, false];
 base.roundCompleted = false;
+base.roundEndedByFail = false;
+base.roundStage3RetryUsed = false;
+base.roundStage3RetryPending = false;
 }
-base.roundScores[slot] = value;
+base.roundScores[slot] = wasStage3Retry ? Math.max(prevStage3Score, value) : value;
 base.roundCleared[slot] = true;
-if (slot === officialCount - 1) base.roundCompleted = true;
+if (slot === officialCount - 1) {
+base.roundCompleted = true;
+base.roundEndedByFail = false;
+base.roundStage3RetryPending = false;
+}
 base.levelBests[i] = Math.max(prevBest, value);
 base.levelCleared[i] = true;
 if (allPerfect) base.levelPerfect[i] = true;
@@ -1204,6 +1345,10 @@ base.pendingSubmitScore = Math.max(base.pendingSubmitScore || 0, roundTotalNow);
 }
 base.totalBest = base.bestRoundTotal;
 base.best = base.bestRoundTotal;
+} else {
+base.roundStage3RetryPending = false;
+base.roundCompleted = true;
+base.roundEndedByFail = !base.roundCleared[officialCount - 1];
 }
 base.coins += coinGain + firstClearBonus;
 rememberSettlement(base, sid);
@@ -1224,12 +1369,21 @@ roundScores: base.roundScores.slice(),
 roundTotal: finalRoundTotal,
 total: base.bestRoundTotal,
 allCleared: !!(base.levelCleared[1] && base.levelCleared[2] && base.levelCleared[3]),
-roundCompleted: !!base.roundCompleted
+roundCompleted: !!base.roundCompleted,
+roundEndedByFail: !!base.roundEndedByFail,
+roundStage3RetryUsed: !!base.roundStage3RetryUsed,
+canRetryStage3: Platform.canRetryStage3(base),
+wasStage3Retry: wasStage3Retry,
+prevStage3Score: prevStage3Score
 }
 };
 }
 Platform.retryPendingSave = async function () {
 if (!pendingSettlement) return { ok: true, saved: true, total: Platform.getTotalScore() };
+if (storageLoadFailed) {
+await Platform.retryLoad();
+if (storageLoadFailed) return { ok: false, saved: false };
+}
 var snap = pendingSettlement;
 var tx = await transactSave(function (base) {
 return applySettlementDelta(base, snap, true);
