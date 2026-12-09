@@ -267,9 +267,9 @@ action = dx < 0 ? "left" : "right";
 action = dy < 0 ? "jump" : "slide";
 }
 } else if (wantRamp) {
-if (dy <= -8 && adx >= 8 && dist >= 14) {
+if (dy <= -7 && adx >= 7 && dist >= 12) {
 action = dx < 0 ? "rampLeft" : "rampRight";
-} else if (!finalizing && dist < 34 && (dy <= -6 || adx >= 6)) {
+} else if (!finalizing && dist < 22 && (dy <= -6 || adx >= 6)) {
 return;
 } else if (adx >= threshold && adx >= ady * 1.2) {
 action = dx < 0 ? "left" : "right";
@@ -285,7 +285,7 @@ action = dx < 0 ? "left" : "right";
 action = dy < 0 ? "jump" : "slide";
 }
 } else {
-if (dy <= -12 && adx >= 12 && dist >= 18 && adx < ady * 1.45 && ady < adx * 1.45) {
+if (dy <= -11 && adx >= 11 && dist >= 16 && adx < ady * 1.45 && ady < adx * 1.45) {
 action = dx < 0 ? "rampLeft" : "rampRight";
 } else if (adx >= threshold && adx >= ady * 1.2) {
 action = dx < 0 ? "left" : "right";
@@ -307,6 +307,22 @@ if (x - point.extreme >= 16) action = "right";
 } else if (dual && swipe === point && point.action === "right") {
 point.extreme = Math.max(point.extreme, x);
 if (point.extreme - x >= 16) action = "left";
+} else if (dual && swipe === point && !G.owner && (point.action === "jump" || isRamp(point.action))) {
+point.extremeY = Math.min(point.extremeY, y);
+if (y - point.extremeY >= 24) {
+if (point.action === "jump") {
+G.held.jump = false;
+if (G.holdInput.jump && G.holdInput.jump.source === "touch" && G.holdInput.jump.id === point.id) G.holdInput.jump = null;
+}
+action = "slide";
+}
+} else if (dual && swipe === point && !G.owner && point.action === "slide") {
+point.extremeY = Math.max(point.extremeY, y);
+if (point.extremeY - y >= 24) {
+G.held.slide = false;
+if (G.holdInput.slide && G.holdInput.slide.source === "touch" && G.holdInput.slide.id === point.id) G.holdInput.slide = null;
+action = "jump";
+}
 }
 if (!action || (G.owner && G.owner.stage !== "interrupted" && !ownerMatches("touch", point.id))) return;
 if (swipe && swipe !== point) {
@@ -317,13 +333,14 @@ GameAudio.playSwipe(action);
 swipe = point;
 point.action = action;
 point.extreme = x;
+point.extremeY = y;
 point.hitNote = !!press(action, event, "touch", point.id);
 }
 surface.addEventListener("touchstart", function (event) {
 if (!active() || (!dual && event.touches.length !== 1)) return;
 if (event.cancelable) event.preventDefault();
 Array.prototype.forEach.call(event.changedTouches, function (finger) {
-fingers[finger.identifier] = { id: finger.identifier, x: finger.clientX, y: finger.clientY, action: null, hitNote: false };
+fingers[finger.identifier] = { id: finger.identifier, x: finger.clientX, y: finger.clientY, extreme: finger.clientX, extremeY: finger.clientY, action: null, hitNote: false };
 });
 }, options);
 surface.addEventListener("touchmove", function (event) {
@@ -1491,7 +1508,7 @@ holdEarly <= HOLD_EARLY && holdEarly >= -VERTICAL_LATE) {
 var blockedEarlier = false;
 for (var bi = 0; bi < i; bi += 1) {
 var prev = G.notes[bi];
-if (prev.action && !prev.hit && !prev.missed && !prev.started && prev.time + holdOffset + lateWindow(prev) >= time) {
+if (prev.action && !prev.hit && !prev.missed && !prev.started && prev.time + holdOffset >= time) {
 blockedEarlier = true;
 break;
 }
@@ -1645,14 +1662,14 @@ p.air=G.zip.height||0;
 }
 }
 if(G.zip && G.zip.stage==="release" && !G.activeHold){
-var departure=Math.max(0,Math.min(1,(songT-G.zip.t)/.48));
-if(departure<1) p.air=Math.max(p.air,(G.zip.height||0)*(1-departure*departure)+.23*Math.sin(Math.PI*departure));
+var departure=Math.max(0,Math.min(1,(songT-G.zip.t)/.34));
+if(departure<1) p.air=Math.max(p.air,(G.zip.height||0)*(1-departure*departure)+.18*Math.sin(Math.PI*departure));
 else if(G.zip.landed || !global.Game3D || !Game3D.isEnabled()) G.zip=null;
 }
 if (toon) {
-if (m && m.takeover && age < 35) {
-var u = age / 35, blend = u*u*(3-2*u);
-p.air = m.takeover.air*(1-blend) + .035*m.takeover.velocity*u*(1-u)*(1-u) + p.air*blend;
+if (m && m.takeover && age < 22) {
+var u = age / 22, blend = u*u*(3-2*u);
+p.air = m.takeover.air*(1-blend) + .022*m.takeover.velocity*u*(1-u)*(1-u) + p.air*blend;
 p.low = m.takeover.low*(1-blend) + p.low*blend;
 }
 var lateral = ToonV4.spring(G.lateral, now);
@@ -1713,8 +1730,8 @@ var ramp = isRamp(action);
 if (ramp) G.lastRampVault = { action: action, time: G.songTime, runSeq: G.runSeq };
 var side = action === "left" || action === "rampLeft" ? -1 : action === "right" || action === "rampRight" ? 1 : 0;
 G.quickMotion = { type: action, at: now, x: G.lean, side: side,
-peak: ramp ? 185 : action === "jump" ? 78 : action === "slide" ? 58 : 35,
-end: ramp ? 580 : action === "jump" ? 295 : action === "slide" ? 265 : 100 };
+peak: ramp ? 175 : action === "jump" ? 70 : action === "slide" ? 50 : 35,
+end: ramp ? 580 : action === "jump" ? 245 : action === "slide" ? 225 : 100 };
 if (toon) {
 if (side && !ramp) {
 var prior = ToonV4.spring(G.lateral, now);
@@ -1725,6 +1742,9 @@ if (G.drop) {
 G.quickMotion.takeover = {air:G.pose.air,low:G.pose.low,
 velocity:G.drop.landed ? 0 : G.drop.velocity-G.drop.gravity*Math.max(0,G.songTime-G.drop.time)};
 G.drop=null;
+} else if (G.vertical || (G.zip && G.zip.stage === "release")) {
+G.quickMotion.takeover = {air:G.pose.air, low:G.pose.low, velocity:0};
+if (G.zip && G.zip.stage === "release") G.zip = null;
 }
 G.vertical = G.quickMotion;
 }
@@ -1764,7 +1784,7 @@ if (!candidate.action) continue;
 if (vertical) {
 if (candidate.hit || candidate.started || candidate.missed) continue;
 if (candidate.action !== action) {
-if (!isRamp(action) && candidate.time + offset + lateWindow(candidate) >= time) break;
+if (!isRamp(action) && candidate.time + offset >= time) break;
 continue;
 }
 }
@@ -2108,7 +2128,15 @@ rm.rampNote = note;
 rm.hitSongT = hitT;
 rm.climbStart = hitT <= entryT ? entryT : hitT;
 rm.climbEnd = hitT <= entryT ? lipT : Math.max(lipT, hitT + Math.min(0.085, 0.72 / rv));
-rm.flightEnd = rm.climbEnd + 0.42;
+var nextObsT = Infinity;
+for (var ni = 0; ni < G.notes.length; ni += 1) {
+var nn = G.notes[ni];
+if ((nn.type === "obstacle" || nn.type === "hold") && nn.time > note.time + 0.05) {
+nextObsT = nn.time;
+break;
+}
+}
+rm.flightEnd = Math.max(rm.climbEnd + 0.22, Math.min(rm.climbEnd + 0.36, nextObsT - 0.16));
 sampleMotion(performance.now());
 }
 }
