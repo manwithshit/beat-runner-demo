@@ -102,59 +102,59 @@ z: function (b) { return zip(b, 1.5); }, t: function (b) { return tunnel(b, 1.5)
 P: pickup, X: boost
 };
 var tier4Phrases = [
-"J...S...L.R.L...", // jump -> slide (0.65s) -> L R L
-"A....B....L.R...", // rampL -> rampR (0.81s) -> L R
-"LRLR....J...S...", // 4-star burst -> jump -> slide
-"Z.........L.R.J.", // zip(2) -> 3.0b(0.97s) recovery -> L R -> jump
-"T.........R.L.S.", // tunnel(2) -> 3.0b(0.97s) recovery -> R L -> slide
-"S...J...L.R.P...", // slide -> jump -> lateral breather
-"RLRL....A....S..", // 4-star burst -> rampL -> (0.81s land) -> slide
-"X.LRLRL...J...S.", // boost -> 5-star burst -> jump -> slide
-"B....A....J....."  // twin ramp -> jump
+"J..S...L.R.L.R..", // jump->slide(0.48s) -> 4 lateral stars
+"A...B...L.R.L...", // rampL->rampR(0.65s) -> 3 lateral stars
+"LRLR..J..S..P...", // 4-star burst -> jump -> slide
+"Z.........L.R.J.", // zip(2) -> 0.97s -> L R -> jump
+"T.........R.L.S.", // tunnel(2) -> 0.97s -> R L -> slide
+"S..J...L.R.A....", // slide->jump -> L R -> rampL
+"RLRL..S..J..B...", // 4-star burst -> slide -> jump -> rampR
+"X.LRLRL.J..S....", // boost -> 5-star burst -> jump -> slide
+"J..S..A...L.R..."  // 3-hit vertical-to-ramp -> L R
 ];
 var tier5Phrases = [
-"J...S...J...L.R.", // 3-hit hurdle slalom (0.63s) -> L R
-"A....B....S...L.", // twin ramps (0.78s) -> landed slide -> L
-"LRLRL...J...S...", // 5-star burst -> jump -> slide
-"Z.........J...S.", // zip(2) -> 3.0b(0.94s) -> jump -> slide
-"T.........A....B", // tunnel(2) -> 3.0b(0.94s) -> twin ramps
-"S...J...S...R.L.", // 3-hit slide-jump-slide -> R L
-"RLRLR...B....J..", // 5-star burst -> rampR -> (0.78s land) -> jump
-"X.LRLRL...S...J.", // boost -> 5-star burst -> slide -> jump
-"J...S...A....P.."  // jump -> slide -> rampL -> pickup
+"J..S..J...L.R.A.", // 3-hit 0.47s slalom -> L R -> rampL
+"A...B...S..J....", // twin ramps (0.63s) -> landed slide->jump
+"LRLRL.J..S..L.R.", // 5-star burst -> jump->slide -> L R
+"Z.........J..S..", // zip(2) -> 0.94s -> jump -> slide
+"T.........S..J..", // tunnel(2) -> 0.94s -> slide -> jump
+"S..J..S...L.R.B.", // 3-hit mirrored slalom -> L R -> rampR
+"RLRLR.S..J..A...", // 5-star burst -> slide -> jump -> rampL
+"X.LRLR.J..S..J..", // boost -> fast stars -> 3-hit slalom
+"J..S..A...S..J.."  // jump->slide->rampL -> (0.63s land) -> slide->jump
 ];
 var tier6Phrases = [
-"J...S...J...S...", // 4-hit full-bar hurdle slalom (0.61s each!)
-"A....B....J...S.", // twin ramps (0.76s) -> jump -> slide
-"LRLRLR..J...S...", // 6-star storm -> jump -> slide
-"z........J...S..", // short zip(1.5) -> 3.0b(0.91s) -> jump -> slide
-"t........S...J..", // short tunnel(1.5) -> 3.0b(0.91s) -> slide -> jump
-"S...J...A....B..", // slide -> jump -> twin ramps
-"RLRLRL..S...J...", // 6-star storm -> slide -> jump
-"X.LRLR..J...S...", // boost -> fast stars -> jump -> slide
-"B....J...S...A.."  // rampR -> (0.76s land) -> jump -> slide -> rampL
+"J..S..J..S..A...", // 4-hit 0.45s hurdle slalom -> rampL
+"A...B...J..S..J.", // twin ramps (0.61s) -> landed 3-hit slalom
+"LRLRLR.J..S..J..", // 6-star storm -> 3-hit 0.45s slalom
+"z........J..S..A", // short zip(1.5) -> 0.91s -> 3-hit combo
+"t........S..J..B", // short tunnel(1.5) -> 0.91s -> 3-hit combo
+"S..J..A...S..J..", // slide->jump->rampL -> (0.61s land) -> slide->jump
+"RLRLRL.S..J..S..", // 6-star storm -> 3-hit mirrored slalom
+"X.LRLR.J..S..A..", // boost -> fast stars -> jump->slide->rampL
+"B...J..S..J..A.."  // rampR -> (0.61s land) -> 3-hit slalom -> rampL
 ];
 var tier7Phrases = [
-"J...S...J...S...", // 4-hit 0.59s hurdle slalom
-"A....B....S...J.", // twin ramps (0.74s) -> landed slide -> jump
-"LRLRLR..J...S...", // 6-star double-time -> jump -> slide
-"z.........S...J.", // short zip(1.5) -> 3.5b(1.03s) -> slide -> jump
-"t.........J...S.", // short tunnel(1.5) -> 3.5b(1.03s) -> jump -> slide
-"S...J...S...A...", // 3-hit slalom -> rampL
-"RLRLRL..S...J...", // 6-star double-time -> slide -> jump
-"X.LRLR..J...S...", // boost -> fast stars -> jump -> slide
-"B....S...J...S.."  // rampR -> (0.74s land) -> 3-hit slalom
+"J..S..J..S..J..A", // 5-hit 0.44s slalom -> rampL
+"A...B...S..J..S.", // twin ramps (0.59s) -> (0.59s land) -> 3-hit slalom
+"LRLR..J..S..J..A", // 4-star burst -> 4-hit obstacle chain
+"z........J..S..J", // short zip(1.5) -> 0.88s -> 3-hit slalom
+"t........S..J..S", // short tunnel(1.5) -> 0.88s -> 3-hit slalom
+"S..J..S..A...J..", // 3-hit slalom -> rampL -> (0.59s land) -> jump
+"RLRL..S..J..S..B", // 4-star burst -> 3-hit slalom -> rampR
+"X.LRLR.J..S..J..", // boost -> fast stars -> 3-hit slalom
+"J..S..B...J..S.."  // jump->slide->rampR -> (0.59s land) -> jump->slide
 ];
 var tier8Phrases = [
-"J...S...J...S...", // 4-hit 0.57s final-boss hurdle slalom (ends S -> feeds J cleanly!)
-"J...A....B......", // jump -> 0.71s twin-ramp vault (ends B at 4.5 -> 0.99s land into next!)
-"LRLRLR..J...S...", // 6-star 212 BPM burst -> jump -> slide
-"z.........J...S.", // short zip(1.5) -> 3.5b(0.99s) -> jump -> slide
-"t.........J...S.", // short tunnel(1.5) -> 3.5b(0.99s) -> jump -> slide
-"J...S...J...S...", // 4-hit 0.57s hurdle slalom
-"RLRLRL..J...S...", // 6-star 212 BPM burst -> jump -> slide
-"X.LRLR..J...S...", // boost -> fast burst -> jump -> slide
-"J...S...J...S..."  // 4-hit 0.57s climax slalom
+"J..S..J..S..J..S", // 6-hit 0.425s boss hurdle gauntlet!
+"A....B....J..S..", // 0.71s twin-ramp vault -> (0.71s land) -> jump->slide
+"LRLR..J..S..J..S", // 4-star 212 BPM burst -> 4-hit 0.425s slalom
+"z........J..S..J", // short zip(1.5) -> 0.85s -> 3-hit slalom
+"t........S..J..S", // short tunnel(1.5) -> 0.85s -> 3-hit slalom
+"S..J..S..A....J.", // 3-hit slalom -> rampL -> (0.71s land) -> jump
+"RLRL..S..J..S..J", // 4-star 212 BPM burst -> 4-hit mirrored slalom
+"X.LRLR.J..S..J..", // boost -> fast stars -> 3-hit slalom
+"J..S..B....S..J."  // jump->slide->rampR -> (0.71s land) -> slide->jump
 ];
 var STAGE_POOLS = {
 4: tier4Phrases, 5: tier5Phrases, 6: tier6Phrases, 7: tier7Phrases, 8: tier8Phrases
@@ -177,15 +177,15 @@ var phrase;
 if (i === 0) phrase = pool[0];
 else if (holdSlots[i] !== undefined) phrase = pool[holdSlots[i]];
 else if (i === boostBar) phrase = pool[7];
-else if (i === count - 1) phrase = pool[5];
+else if (i === count - 1) phrase = pool[0];
 else {
-var combatIdx = [0, 2, 1, 6, 5, 8];
+var combatIdx = [0, 1, 2, 5, 6, 8];
 phrase = pool[combatIdx[(i + stage * 2) % combatIdx.length]];
 }
 var baseBeat = 8 + 8 * i;
 var nextIsHold = holdSlots[i + 1] !== undefined;
 for (var tick = 0; tick < 16; tick += 1) {
-if (nextIsHold && tick >= 11) break;
+if (nextIsHold && tick >= 12) break;
 var make = makers[phrase.charAt(tick)];
 if (make) notes.push(make(baseBeat + tick / 2));
 }
@@ -199,22 +199,22 @@ for (var j = clean.length - 1; j >= 0; j -= 1) {
 var prev = clean[j];
 var prevEnd = prev[0] + (prev[1] === "hold" ? (prev[3] || 0) : 0);
 var secGap = (cur[0] - prevEnd) * secPerBeat;
-if (secGap >= 1.05) break;
+if (secGap >= 0.95) break;
 var minSec = 0;
 if (prev[1] === "hold") {
-minSec = isObsOrHold(cur) ? 0.85 : 0.62;
+minSec = isObsOrHold(cur) ? 0.78 : 0.56;
 } else if (cur[1] === "hold") {
-minSec = isRampNote(prev) ? 0.72 : prev[1] === "obstacle" ? 0.62 : 0.48;
+minSec = isRampNote(prev) ? 0.65 : prev[1] === "obstacle" ? 0.52 : 0.42;
 } else if (isRampNote(prev)) {
-if (isRampNote(cur)) minSec = prev[2] === cur[2] ? 0.72 : 0.62;
-else if (cur[1] === "obstacle") minSec = 0.68;
-else if (cur[1] === "gem") minSec = 0.56;
+if (isRampNote(cur)) minSec = prev[2] === cur[2] ? 0.68 : 0.58;
+else if (cur[1] === "obstacle") minSec = 0.58;
+else if (cur[1] === "gem") minSec = 0.50;
 } else if (prev[1] === "obstacle" && cur[1] === "obstacle") {
-minSec = isRampNote(cur) ? 0.58 : (prev[2] === cur[2] ? 0.62 : 0.54);
+minSec = prev[2] === cur[2] ? 0.56 : 0.42;
 } else if (prev[1] === "gem" && cur[1] === "obstacle") {
-minSec = isRampNote(cur) ? 0.48 : 0.44;
+minSec = isRampNote(cur) ? 0.42 : 0.38;
 } else if (prev[1] === "obstacle" && cur[1] === "gem") {
-minSec = 0.46;
+minSec = 0.42;
 }
 if (secGap < minSec - 0.002) { ok = false; break; }
 }
@@ -223,11 +223,11 @@ if (ok) clean.push(cur);
 return clean;
 }
 [
-["落日橘海", 186, 36, "#fa7742", 0.44, 52000],
-["霓虹雨夜", 192, 38, "#23bcdf", 0.46, 62000],
-["赛博紫电", 198, 40, "#ab66ff", 0.50, 72000],
-["极光午夜", 204, 42, "#48dcb5", 0.52, 82000],
-["星际破晓", 212, 44, "#f994ae", 0.58, 94000]
+["落日橘海", 186, 36, "#fa7742", 0.42, 54000],
+["霓虹雨夜", 192, 38, "#23bcdf", 0.43, 64000],
+["赛博紫电", 198, 40, "#ab66ff", 0.44, 74000],
+["极光午夜", 204, 42, "#48dcb5", 0.45, 84000],
+["星际破晓", 212, 44, "#f994ae", 0.48, 96000]
 ].forEach(function (spec, i) {
 var stage = i + 4, key = "level" + (stage + 1), label = "第 " + stage + " 关";
 global.LEVELS.push({
